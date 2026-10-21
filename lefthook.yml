@@ -1,4 +1,4 @@
-# ai-guardrails:sha256=ae7e506383fa4d75826a9d4dc6b1ae84aaa7001bd4a487cc1d1d6ae880b8448b
+# ai-guardrails:sha256=8455a9cc79953148fa09d15a394a8b6900669273997256bc98f4f5f8a83848f9
 pre-commit:
   commands:
 
@@ -44,6 +44,7 @@ pre-commit:
 
     no-commits-to-main:
       run: |
+        git rev-list --count HEAD >/dev/null 2>&1 || exit 0
         branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
         if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
           echo "Direct commits to main are not allowed"

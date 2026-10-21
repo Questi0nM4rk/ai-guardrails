@@ -58,6 +58,9 @@ jobs:
       - name: Build binary (needed for E2E tests)
         run: bun run build
 
+      - name: Generated configs are intact
+        run: ./dist/ai-guardrails generate --check
+
       - name: Run tests
         shell: bash
         run: |
