@@ -1,14 +1,14 @@
-import { staticcheckGenerator } from "@/generators/staticcheck";
+import { golangciGenerator } from "@/generators/golangci";
 import { writeConfigFile } from "@/init/modules/file-conflict";
 import type { InitContext, InitModule, InitModuleResult } from "@/init/types";
 
-export const staticcheckConfigModule: InitModule = {
-  id: "staticcheck-config",
-  name: "Staticcheck Config",
-  description: "Generate staticcheck.conf for Go static analysis",
+export const golangciConfigModule: InitModule = {
+  id: "golangci-config",
+  name: "golangci-lint Config",
+  description: "Generate .golangci.yml with staticcheck enabled for Go",
   category: "language-config",
   defaultEnabled: true,
-  disableFlag: "--no-staticcheck",
+  disableFlag: "--no-golangci",
   dependsOn: ["config-tuning"],
 
   async detect(ctx: InitContext): Promise<boolean> {
@@ -16,12 +16,12 @@ export const staticcheckConfigModule: InitModule = {
   },
 
   async execute(ctx: InitContext): Promise<InitModuleResult> {
-    const content = staticcheckGenerator.generate(ctx.config);
+    const content = golangciGenerator.generate(ctx.config);
     const force = ctx.flags.force === true;
 
     const result = await writeConfigFile(
       ctx.projectDir,
-      staticcheckGenerator.configFile,
+      golangciGenerator.configFile,
       content,
       force,
       ctx.fileManager
@@ -36,8 +36,8 @@ export const staticcheckConfigModule: InitModule = {
 
     return {
       status: "ok",
-      message: `${staticcheckGenerator.configFile} written`,
-      filesCreated: [staticcheckGenerator.configFile],
+      message: `${golangciGenerator.configFile} written`,
+      filesCreated: [golangciGenerator.configFile],
     };
   },
 };

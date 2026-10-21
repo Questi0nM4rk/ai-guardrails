@@ -4,7 +4,7 @@ import {
   MachineConfigSchema,
   ProjectConfigSchema,
 } from "@/config/schema";
-import { staticcheckConfigModule } from "@/init/modules/staticcheck-config";
+import { golangciConfigModule } from "@/init/modules/golangci-config";
 import type { InitContext } from "@/init/types";
 import type { LanguagePlugin } from "@/languages/types";
 import { FakeCommandRunner } from "../../fakes/fake-command-runner";
@@ -37,55 +37,55 @@ function makeCtx(overrides?: Partial<InitContext>): InitContext {
   };
 }
 
-describe("staticcheckConfigModule", () => {
+describe("golangciConfigModule", () => {
   test("detect returns true when Go is detected", async () => {
     const ctx = makeCtx({ languages: [goPlugin] });
-    expect(await staticcheckConfigModule.detect(ctx)).toBe(true);
+    expect(await golangciConfigModule.detect(ctx)).toBe(true);
   });
 
   test("detect returns false when Go is not detected", async () => {
     const ctx = makeCtx({ languages: [tsPlugin] });
-    expect(await staticcheckConfigModule.detect(ctx)).toBe(false);
+    expect(await golangciConfigModule.detect(ctx)).toBe(false);
   });
 
   test("detect returns false for empty languages", async () => {
     const ctx = makeCtx({ languages: [] });
-    expect(await staticcheckConfigModule.detect(ctx)).toBe(false);
+    expect(await golangciConfigModule.detect(ctx)).toBe(false);
   });
 
-  test("execute writes staticcheck.conf", async () => {
+  test("execute writes .golangci.yml", async () => {
     const fm = new FakeFileManager();
     const ctx = makeCtx({ fileManager: fm, languages: [goPlugin] });
 
-    const result = await staticcheckConfigModule.execute(ctx);
+    const result = await golangciConfigModule.execute(ctx);
 
     expect(result.status).toBe("ok");
-    const written = fm.written.find(([p]) => p.endsWith("staticcheck.conf"));
+    const written = fm.written.find(([p]) => p.endsWith(".golangci.yml"));
     expect(written).toBeDefined();
-    expect(written?.[1]).toContain("[checks]");
-    expect(written?.[1]).toContain('enabled = ["all"]');
+    expect(written?.[1]).toContain('version: "2"');
+    expect(written?.[1]).toContain("- staticcheck");
   });
 
   test("execute skips when file exists and force is false", async () => {
     const fm = new FakeFileManager();
-    fm.seed("/project/staticcheck.conf", "existing content");
+    fm.seed("/project/.golangci.yml", "existing content");
     const ctx = makeCtx({ fileManager: fm, languages: [goPlugin] });
 
-    const result = await staticcheckConfigModule.execute(ctx);
+    const result = await golangciConfigModule.execute(ctx);
 
     expect(result.status).toBe("skipped");
   });
 
   test("execute overwrites when force is true", async () => {
     const fm = new FakeFileManager();
-    fm.seed("/project/staticcheck.conf", "existing content");
+    fm.seed("/project/.golangci.yml", "existing content");
     const ctx = makeCtx({
       fileManager: fm,
       languages: [goPlugin],
       flags: { force: true },
     });
 
-    const result = await staticcheckConfigModule.execute(ctx);
+    const result = await golangciConfigModule.execute(ctx);
 
     expect(result.status).toBe("ok");
   });

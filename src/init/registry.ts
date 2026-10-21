@@ -11,13 +11,13 @@ import { githubBranchProtectionModule } from "@/init/modules/github-branch-prote
 import { githubCcReviewerModule } from "@/init/modules/github-cc-reviewer";
 import { githubPrTemplateModule } from "@/init/modules/github-pr-template";
 import { githubProtectedPatternsModule } from "@/init/modules/github-protected-patterns";
+import { golangciConfigModule } from "@/init/modules/golangci-config";
 import { helixOnSaveModule } from "@/init/modules/helix-on-save";
 import { lefthookModule } from "@/init/modules/lefthook";
 import { markdownlintConfigModule } from "@/init/modules/markdownlint-config";
 import { nvimOnSaveModule } from "@/init/modules/nvim-on-save";
 import { profileSelectionModule } from "@/init/modules/profile-selection";
 import { ruffConfigModule } from "@/init/modules/ruff-config";
-import { staticcheckConfigModule } from "@/init/modules/staticcheck-config";
 import { toolInstallModule } from "@/init/modules/tool-install";
 import { versionPinModule } from "@/init/modules/version-pin";
 import { vscodeOnSaveModule } from "@/init/modules/vscode-on-save";
@@ -30,7 +30,7 @@ export const ALL_INIT_MODULES: readonly InitModule[] = [
   versionPinModule,
   configTuningModule,
   ruffConfigModule,
-  staticcheckConfigModule,
+  golangciConfigModule,
   biomeConfigModule,
   editorconfigModule,
   markdownlintConfigModule,

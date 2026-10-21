@@ -16,7 +16,7 @@ import "./steps/version-pinning.steps";
 import "./steps/agent-instructions.steps";
 import "./steps/fresh-repo-guard.steps";
 import "./steps/hook-binary-resolution.steps";
-import "./steps/staticcheck.steps";
+import "./steps/golangci.steps";
 
 const features = await loadFeatures("tests/features/**/*.feature", {
   cwd: process.cwd(),

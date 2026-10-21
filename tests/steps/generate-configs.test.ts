@@ -33,7 +33,11 @@ describe("generateConfigsStep", () => {
   test("writes all generators when all gated languages are active", async () => {
     const fm = new FakeFileManager();
     const config = makeConfig();
-    const languages = [makePlugin("python"), makePlugin("typescript")];
+    const languages = [
+      makePlugin("python"),
+      makePlugin("typescript"),
+      makePlugin("go"),
+    ];
 
     const result = await generateConfigsStep("/project", languages, config, fm);
 

@@ -3,6 +3,7 @@ import { biomeGenerator } from "@/generators/biome";
 import { claudeSettingsGenerator } from "@/generators/claude-settings";
 import { codespellGenerator } from "@/generators/codespell";
 import { editorconfigGenerator } from "@/generators/editorconfig";
+import { golangciGenerator } from "@/generators/golangci";
 import { lefthookGenerator } from "@/generators/lefthook";
 import { markdownlintGenerator } from "@/generators/markdownlint";
 import { ruffGenerator } from "@/generators/ruff";
@@ -15,6 +16,7 @@ export const ALL_GENERATORS: readonly ConfigGenerator[] = [
   editorconfigGenerator,
   markdownlintGenerator,
   codespellGenerator,
+  golangciGenerator,
   lefthookGenerator,
   claudeSettingsGenerator,
   agentRulesGenerator,

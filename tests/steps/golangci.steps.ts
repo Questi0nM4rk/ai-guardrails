@@ -6,8 +6,8 @@ import {
   MachineConfigSchema,
   ProjectConfigSchema,
 } from "@/config/schema";
-import { staticcheckGenerator } from "@/generators/staticcheck";
-import { staticcheckConfigModule } from "@/init/modules/staticcheck-config";
+import { golangciGenerator } from "@/generators/golangci";
+import { golangciConfigModule } from "@/init/modules/golangci-config";
 import type { InitContext } from "@/init/types";
 import type { LanguagePlugin } from "@/languages/types";
 import { FakeCommandRunner } from "../fakes/fake-command-runner";
@@ -16,7 +16,7 @@ import { FakeFileManager } from "../fakes/fake-file-manager";
 
 const PROJECT_DIR = "/project";
 
-interface StaticcheckWorld extends World {
+interface GolangciWorld extends World {
   fm: FakeFileManager;
   generatedContent: string;
   detected: boolean;
@@ -55,55 +55,46 @@ function makeInitCtx(
   };
 }
 
-Given<StaticcheckWorld>(
-  "a Go project for staticcheck testing",
-  (world: StaticcheckWorld) => {
-    world.fm = new FakeFileManager();
-    world.fm.seed(`${PROJECT_DIR}/main.go`, "package main\n");
-  }
-);
+Given<GolangciWorld>("a Go project for golangci testing", (world: GolangciWorld) => {
+  world.fm = new FakeFileManager();
+  world.fm.seed(`${PROJECT_DIR}/main.go`, "package main\n");
+});
 
-Given<StaticcheckWorld>(
-  "a TypeScript project for staticcheck testing",
-  (world: StaticcheckWorld) => {
+Given<GolangciWorld>(
+  "a TypeScript project for golangci testing",
+  (world: GolangciWorld) => {
     world.fm = new FakeFileManager();
     world.fm.seed(`${PROJECT_DIR}/index.ts`, "export const x = 1;\n");
   }
 );
 
-When<StaticcheckWorld>(
-  "the staticcheck config is generated",
-  async (world: StaticcheckWorld) => {
+When<GolangciWorld>(
+  "the golangci config is generated",
+  async (world: GolangciWorld) => {
     const config = buildResolvedConfig(
       MachineConfigSchema.parse({}),
       ProjectConfigSchema.parse({})
     );
-    world.generatedContent = staticcheckGenerator.generate(config);
+    world.generatedContent = golangciGenerator.generate(config);
 
     // Also execute the module to write the file
     const ctx = makeInitCtx(world.fm, [makeLanguagePlugin("go")]);
-    await staticcheckConfigModule.execute(ctx);
+    await golangciConfigModule.execute(ctx);
   }
 );
 
-When<StaticcheckWorld>(
-  "staticcheck detection runs",
-  async (world: StaticcheckWorld) => {
-    const ctx = makeInitCtx(world.fm, [makeLanguagePlugin("typescript")]);
-    world.detected = await staticcheckConfigModule.detect(ctx);
-  }
-);
+When<GolangciWorld>("golangci detection runs", async (world: GolangciWorld) => {
+  const ctx = makeInitCtx(world.fm, [makeLanguagePlugin("typescript")]);
+  world.detected = await golangciConfigModule.detect(ctx);
+});
 
-Then<StaticcheckWorld>(
-  "the staticcheck output should contain {string}",
-  (world: StaticcheckWorld, text: unknown) => {
+Then<GolangciWorld>(
+  "the golangci output should contain {string}",
+  (world: GolangciWorld, text: unknown) => {
     expect(world.generatedContent).toContain(String(text));
   }
 );
 
-Then<StaticcheckWorld>(
-  "staticcheck should not be applicable",
-  (world: StaticcheckWorld) => {
-    expect(world.detected).toBe(false);
-  }
-);
+Then<GolangciWorld>("golangci should not be applicable", (world: GolangciWorld) => {
+  expect(world.detected).toBe(false);
+});

@@ -1,0 +1,10 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`golangciGenerator output matches snapshot 1`] = `
+"# ai-guardrails:sha256=9917ca7912e716322584f48028035bb019b86d101fc0ff0b0f0a46fca9b565ea
+version: "2"
+linters:
+  enable:
+    - staticcheck
+"
+`;
