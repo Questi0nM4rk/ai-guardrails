@@ -20,18 +20,3 @@ export const remoteCodeExecModule: HookModule = createModule(
     ),
   ]
 );
-
-export const remoteCodeExecDenyGlobs = [
-  "Bash(curl * | bash)",
-  "Bash(curl * | sh)",
-  "Bash(curl * | zsh)",
-  "Bash(curl * | dash)",
-  "Bash(curl * | ksh)",
-  "Bash(wget * | bash)",
-  "Bash(wget * | sh)",
-  "Bash(wget * | zsh)",
-  "Bash(wget * | dash)",
-  "Bash(wget * | ksh)",
-  "Bash(eval $(*))",
-  "Bash(python -c*import os*system*)",
-] as const;

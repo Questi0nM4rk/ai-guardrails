@@ -3,7 +3,6 @@ import type { World } from "@questi0nm4rk/feats";
 import { Then, When } from "@questi0nm4rk/feats";
 import type { CheckDecision, CheckResult } from "@/check/in-process";
 import { isDangerous } from "@/check/in-process";
-import { DANGEROUS_DENY_GLOBS } from "@/check/rules/groups";
 
 // `the default ruleset`, `I evaluate bash command`, `the decision should be/not be`
 // are registered once in engine.steps.ts — no duplicates here.
@@ -60,21 +59,5 @@ Then(
   (world: HookWorld, decision: unknown) => {
     if (typeof decision !== "string") throw new Error("expected string");
     expect(world.isDangerousResult?.decision).not.toBe(toCheckDecision(decision));
-  }
-);
-
-Then(
-  "DANGEROUS_DENY_GLOBS should contain {string}",
-  (_world: HookWorld, entry: unknown) => {
-    if (typeof entry !== "string") throw new Error("expected string");
-    expect(DANGEROUS_DENY_GLOBS).toContain(entry);
-  }
-);
-
-Then(
-  "DANGEROUS_DENY_GLOBS should not contain {string}",
-  (_world: HookWorld, entry: unknown) => {
-    if (typeof entry !== "string") throw new Error("expected string");
-    expect(DANGEROUS_DENY_GLOBS).not.toContain(entry);
   }
 );

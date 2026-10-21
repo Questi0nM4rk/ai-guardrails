@@ -18,9 +18,3 @@ export const gitBypassHooksModule: HookModule = createModule(
     cmd("git", "commit").withFlag("-n").ask("git commit -n (bypasses hooks)", LABEL),
   ]
 );
-
-export const gitBypassHooksDenyGlobs = [
-  "Bash(git commit --no-verify*)",
-  "Bash(git commit -n *)",
-  "Bash(git commit -n)",
-] as const;

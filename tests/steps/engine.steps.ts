@@ -3,17 +3,12 @@ import type { World } from "@questi0nm4rk/feats";
 import { Given, Then, When } from "@questi0nm4rk/feats";
 import type { CheckResult, ToolEvent } from "@/check/in-process";
 import { evaluateInProcess } from "@/check/in-process";
-import {
-  ALL_RULE_GROUPS,
-  collectDenyGlobs,
-  DANGEROUS_DENY_GLOBS,
-} from "@/check/rules/groups";
+import { ALL_RULE_GROUPS } from "@/check/rules/groups";
 
 // Test world. ruleset/config drive evaluation; counters cover collection helpers.
 interface EngineWorld extends World {
   config: { disabledGroups?: string[]; managedFiles?: string[] };
   result: CheckResult;
-  globsList: string[];
   groupCount: number;
 }
 
@@ -43,7 +38,6 @@ Given<EngineWorld>("the default ruleset", (world: EngineWorld) => {
 
 Given<EngineWorld>("all rule groups", (world: EngineWorld) => {
   world.groupCount = ALL_RULE_GROUPS.length;
-  world.globsList = collectDenyGlobs(ALL_RULE_GROUPS);
 });
 
 Given<EngineWorld>("a ruleset built with empty config", (world: EngineWorld) => {
@@ -188,19 +182,9 @@ Then<EngineWorld>("each group should have a unique id", () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-Then<EngineWorld>("each group should have at least one deny glob", () => {
-  for (const g of ALL_RULE_GROUPS) {
-    expect(g.denyGlobs.length).toBeGreaterThan(0);
-  }
-});
-
 Then<EngineWorld>(
   "the group ids should include {string}",
   (_world: EngineWorld, id: unknown) => {
     expect(ALL_RULE_GROUPS.map((g) => g.id)).toContain(String(id));
   }
 );
-
-Then<EngineWorld>("DANGEROUS_DENY_GLOBS should equal collectDenyGlobs output", () => {
-  expect(DANGEROUS_DENY_GLOBS).toEqual(collectDenyGlobs(ALL_RULE_GROUPS));
-});

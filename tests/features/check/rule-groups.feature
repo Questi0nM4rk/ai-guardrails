@@ -8,10 +8,6 @@ Feature: Rule groups structure and toggling
     Given all rule groups
     Then each group should have a unique id
 
-  Scenario: Each group has at least one deny glob
-    Given all rule groups
-    Then each group should have at least one deny glob
-
   Scenario: Expected group ids are present
     Given all rule groups
     Then the group ids should include "destructive-rm"
@@ -20,10 +16,6 @@ Feature: Rule groups structure and toggling
     And the group ids should include "git-bypass-hooks"
     And the group ids should include "chmod-world-writable"
     And the group ids should include "remote-code-exec"
-
-  Scenario: DANGEROUS_DENY_GLOBS matches collectDenyGlobs output
-    Given all rule groups
-    Then DANGEROUS_DENY_GLOBS should equal collectDenyGlobs output
 
   Scenario: buildAllModules with empty config catches dangerous rm
     Given a ruleset built with empty config

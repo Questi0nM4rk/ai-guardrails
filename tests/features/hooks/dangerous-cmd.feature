@@ -147,15 +147,3 @@ Feature: Dangerous command detection
       | command                     |
       | sudo rm -rf /var/log        |
       | sudo git push --force       |
-
-  Scenario: DANGEROUS_DENY_GLOBS contains entry blocking bare --force
-    Then DANGEROUS_DENY_GLOBS should contain "Bash(git push --force)"
-
-  Scenario: DANGEROUS_DENY_GLOBS contains entry blocking --force with branch arg
-    Then DANGEROUS_DENY_GLOBS should contain "Bash(git push --force *)"
-
-  Scenario: DANGEROUS_DENY_GLOBS does not contain old glob that matched --force-with-lease
-    Then DANGEROUS_DENY_GLOBS should not contain "Bash(git push --force*)"
-
-  Scenario: DANGEROUS_DENY_GLOBS contains entry blocking -f shorthand with args
-    Then DANGEROUS_DENY_GLOBS should contain "Bash(git push -f *)"

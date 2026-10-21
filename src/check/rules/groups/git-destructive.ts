@@ -25,13 +25,3 @@ export const gitDestructiveModule: HookModule = createModule(
       .ask("git branch --delete --force (force delete)", LABEL),
   ]
 );
-
-export const gitDestructiveDenyGlobs = [
-  "Bash(git reset --hard*)",
-  "Bash(git checkout -- *)",
-  "Bash(git restore -- *)",
-  "Bash(git clean -f*)",
-  "Bash(git clean --force*)",
-  "Bash(git branch -D *)",
-  "Bash(git branch --delete --force *)",
-] as const;

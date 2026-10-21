@@ -17,10 +17,3 @@ export const destructiveRmModule: HookModule = createModule(
       .ask("rm with --recursive and --force flags", LABEL),
   ]
 );
-
-export const destructiveRmDenyGlobs = [
-  "Bash(rm -rf *)",
-  "Bash(rm -fr *)",
-  "Bash(sudo rm -rf *)",
-  "Bash(sudo rm -fr *)",
-] as const;

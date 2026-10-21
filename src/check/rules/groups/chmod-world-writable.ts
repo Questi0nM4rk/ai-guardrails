@@ -21,8 +21,3 @@ export const chmodWorldWritableModule: HookModule = createModule(
       .ask("chmod --recursive a+rwx (world-writable recursive)", LABEL),
   ]
 );
-
-export const chmodWorldWritableDenyGlobs = [
-  "Bash(chmod -R 777*)",
-  "Bash(chmod -R a+rwx*)",
-] as const;

@@ -17,10 +17,3 @@ export const gitForcePushModule: HookModule = createModule(
       .ask("git push --force", LABEL),
   ]
 );
-
-export const gitForcePushDenyGlobs = [
-  "Bash(git push --force)",
-  "Bash(git push --force *)",
-  "Bash(git push -f)",
-  "Bash(git push -f *)",
-] as const;
