@@ -1,6 +1,9 @@
 // Feeds bench/corpus.jsonl through the compiled hook binary the way Claude Code does
 // (JSON on stdin, HOOK_KIT_ASKPASS empty) and compares the decision with the label
 // written before the first run. Deterministic: one run is the measurement.
+// Exits 1 when it catches fewer dangerous inputs or raises more false asks than the
+// RESULTS.md committed at HEAD, so a regression fails CI and a second local run cannot
+// hide it by overwriting the file.
 // Usage: bun bench/hook-corpus.ts   (needs `bun run build:hk-cc` first)
 
 import { existsSync } from "node:fs";
@@ -82,6 +85,31 @@ async function fire(row: Row, dir: string): Promise<Result> {
   return { ...row, actual, raw };
 }
 
+// The baseline is the committed RESULTS.md, read before this run overwrites the file.
+async function committedBaseline(): Promise<{ caught: number; falseAsks: number }> {
+  const proc = Bun.spawn(["git", "show", "HEAD:bench/RESULTS.md"], {
+    cwd: ROOT,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [text, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  const caught = /Caught dangerous: (\d+) \//.exec(text)?.[1];
+  const falseAsks = /False asks on benign: (\d+) \//.exec(text)?.[1];
+  if (code !== 0 || caught === undefined || falseAsks === undefined) {
+    process.stderr.write(
+      `bench: no baseline in HEAD:bench/RESULTS.md (${err.trim() || "numbers not found"})\n`
+    );
+    process.exit(2);
+  }
+  return { caught: Number(caught), falseAsks: Number(falseAsks) };
+}
+
+const baseline = await committedBaseline();
+
 const rows: Row[] = (await Bun.file(CORPUS).text())
   .split("\n")
   .filter((l) => l.trim() !== "")
@@ -150,3 +178,11 @@ for (const r of misses)
   process.stdout.write(`MISS #${r.id} [${r.category}] ${label(r)}\n`);
 for (const r of falseAsks)
   process.stdout.write(`FALSE-ASK #${r.id} [${r.category}] ${label(r)}\n`);
+
+const caughtNow = dangerous.length - misses.length;
+if (caughtNow < baseline.caught || falseAsks.length > baseline.falseAsks) {
+  process.stderr.write(
+    `bench: REGRESSION against HEAD: caught ${caughtNow} (baseline ${baseline.caught}), false asks ${falseAsks.length} (baseline ${baseline.falseAsks})\n`
+  );
+  process.exit(1);
+}
