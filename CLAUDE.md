@@ -4,7 +4,7 @@
 
 ```bash
 bun install
-bun test                    # run all tests (1203 tests; build first, the e2e tests need dist/)
+bun test                    # run all tests (1206 tests; build first, the e2e tests need dist/)
 bun test --watch            # watch mode
 bun run lint                # biome check src/ tests/ bench/
 bun run typecheck           # tsc --noEmit
@@ -88,7 +88,8 @@ src/
 - No inheritance — `implements` only, composition over inheritance
 - No `new Service()` in domain code — DI via PipelineContext
 - Fakes not mocks — `FakeFileManager`, `FakeCommandRunner`, `FakeConsole`
-- Named failures are `GuardrailsError` with a stable code (`src/utils/errors.ts`); a new failure is a new code, not an ad-hoc string
+- Named failures are `GuardrailsError` with a stable code (`src/utils/errors.ts`); a new failure is a new code, not an
+  ad-hoc string
 
 ## NON-NEGOTIABLE: NO HACKS, NO WORKAROUNDS
 

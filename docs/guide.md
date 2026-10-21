@@ -15,7 +15,7 @@ ai-guardrails snapshot          # create or update the baseline
 ai-guardrails status            # project health summary
 ai-guardrails generate          # regenerate managed configs
 ai-guardrails generate --check  # verify managed configs, exit 1 on missing or tampered files (CI)
-ai-guardrails report            # recent check run history
+ai-guardrails report            # recent check runs and hook decisions (audit log)
 ai-guardrails allow             # add an inline allow rule to .ai-guardrails/config.toml
 ai-guardrails query             # list files where a rule is allowed
 ai-guardrails completion        # shell completion (bash, zsh, fish)
@@ -63,7 +63,8 @@ What this does not cover:
 - `ai-guardrails check` does not run this comparison. Only `generate --check` does.
 - The hash is a plain SHA-256 with no key. Anyone who edits the file can recompute it.
 - A file with no header is treated as user-owned and is not checked.
-- Checked on 2026-10-12: after stripping the header, and after recomputing the hash, `generate --check` no longer lists the edited `biome.jsonc`.
+- Checked on 2026-10-12: after stripping the header, and after recomputing the hash, `generate --check` no longer lists
+  the edited `biome.jsonc`.
 
 The hash catches accidental edits and agents that do not know about it. It does not stop an agent that does.
 
@@ -85,7 +86,8 @@ The commit hook and the PostToolUse rule look for these patterns:
 ## Languages and runners
 
 `src/languages/` has eight language plugins plus a universal one.
-`src/runners/` has runners for biome, tsc, ruff, pyright, clippy, golangci-lint, shellcheck, shfmt, clang-tidy, selene, dotnet build, codespell and markdownlint.
+`src/runners/` has runners for biome, tsc, ruff, pyright, clippy, golangci-lint, shellcheck, shfmt, clang-tidy, selene,
+dotnet build, codespell and markdownlint.
 A runner whose tool is not installed is skipped and the skip is printed.
 
 ## Configuration
@@ -103,15 +105,12 @@ enabled = ["typescript", "python", "rust"]
 paths = ["dist/", "node_modules/", "*.generated.ts"]
 ```
 
-| Profile | Suppressions | Exception budget |
-| --- | --- | --- |
-| `strict` | Block all | 0 |
-| `standard` | Block `noqa`-style, allow documented exceptions | 20 per project |
-| `minimal` | Warn only | Unlimited |
+`profile.name` sets the linter configs that `generate` writes (biome and ruff).
+It does not change suppression checks, and no exception budget is enforced.
 
 ## Design rules
 
 1. Every rule is an error or it is ignored. There are no warnings.
 2. Structure beats documentation. A config that treats warnings as errors does more than a paragraph in `CLAUDE.md`.
 3. Generated configs belong to the tool. Edits are flagged, with the limits above.
-4. Agents propose, humans approve. An exception carries a reason and an expiry date.
+4. Agents propose, humans approve. An exception carries a reason. Expiry dates are not enforced.
