@@ -1,17 +1,18 @@
-# AI Guardrails v4 — hook-kit 0.3 native
+# AI Guardrails v4 — hook-kit 0.8 native
 
 ## Build & Test
 
 ```bash
 bun install
-bun test                    # run all tests (1212 tests)
+bun test                    # run all tests (1203 tests; build first, the e2e tests need dist/)
 bun test --watch            # watch mode
-bun run lint                # biome check src/ tests/
+bun run lint                # biome check src/ tests/ bench/
 bun run typecheck           # tsc --noEmit
 bun run build               # compile main CLI → dist/ai-guardrails
 bun run build:hk            # compile shell wrapper → dist/ai-guardrails-hk
 bun run build:hk-cc         # compile CC adapter → dist/ai-guardrails-hk-cc-tools
 bun run build:all           # all three
+bun bench/hook-corpus.ts    # needs build:hk-cc; exits 1 if catches drop or false asks rise vs HEAD:bench/RESULTS.md
 ```
 
 ## Architecture
@@ -20,9 +21,9 @@ Three binaries built from the same TypeScript source:
 
 | Binary | Source | Role |
 |--------|--------|------|
-| `ai-guardrails` | `src/cli.ts` | Main CLI: init, check, generate, status, format-stage, check-suppress-comments |
+| `ai-guardrails` | `src/cli.ts` | Main CLI: init, check, generate, snapshot, status, report, allow, query, format-stage, check-suppress-comments |
 | `ai-guardrails-hk` | `src/hooks.ts` (shell adapter) | Caller-agnostic Bash gate — `hk -c "<cmd>"` |
-| `ai-guardrails-hk-cc-tools` | `src/hooks.ts` (cc-tools adapter) | Claude Code tool-call adapter for Bash + Edit + Write + NotebookEdit + Read events |
+| `ai-guardrails-hk-cc-tools` | `src/hook-cc.ts` (cc-tools adapter + audit log) | Claude Code tool-call adapter for Bash + Edit + Write + NotebookEdit + Read events; appends a `hook` record to `.ai-guardrails/audit.jsonl` per evaluation |
 
 Pipeline + Plugin with DI for the main CLI. Hook rules are native
 `@questi0nm4rk/hook-kit` `HookModule[]` composed via `cmd()`, `pipe()`,
@@ -62,6 +63,7 @@ src/
   pipelines/                # Pipeline orchestrators
   steps/                    # Reusable pipeline steps
   hooks.ts                  # hook-kit module entrypoint — compiled into both hk binaries
+  hook-cc.ts                # cc-tools binary entry: modules + audit-logging adapter
   hooks/                    # Lefthook helpers (format-stage, allow-comment, suppress-comments scanner)
   check/
     rules/groups/*.ts       # Native hook-kit modules (one per group)
@@ -69,6 +71,7 @@ src/
     rules/suppress-comments.ts  # PostToolUse content() rule
     ruleset.ts              # buildAllModules(config) — composes everything
     in-process.ts           # isDangerous() helper for BDD tests
+    audit.ts                # auditHook(): one audit.jsonl record per hook evaluation
   writers/                  # Output serializers (SARIF, text)
   infra/                    # FileManager, CommandRunner, Console (injected, never direct)
   utils/                    # Pure functions — hash, fingerprint, glob
@@ -85,6 +88,7 @@ src/
 - No inheritance — `implements` only, composition over inheritance
 - No `new Service()` in domain code — DI via PipelineContext
 - Fakes not mocks — `FakeFileManager`, `FakeCommandRunner`, `FakeConsole`
+- Named failures are `GuardrailsError` with a stable code (`src/utils/errors.ts`); a new failure is a new code, not an ad-hoc string
 
 ## NON-NEGOTIABLE: NO HACKS, NO WORKAROUNDS
 
