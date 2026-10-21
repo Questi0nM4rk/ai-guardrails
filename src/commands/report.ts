@@ -1,23 +1,19 @@
 import { join } from "node:path";
-import { z } from "zod";
 import { buildContext } from "@/commands/context";
-import type { AuditRecord } from "@/models/audit-record";
+import { type AuditRecord, auditRecordSchema } from "@/models/audit-record";
 import { AUDIT_PATH } from "@/models/paths";
 
-const auditRecordSchema = z.object({
-  timestamp: z.string(),
-  command: z.string(),
-  projectDir: z.string(),
-  durationMs: z.number(),
-  issueCount: z.number(),
-  newIssueCount: z.number(),
-  exitCode: z.number(),
-});
+export type ReportKind = AuditRecord["kind"];
 
 function formatRecord(r: AuditRecord): string {
   const date = r.timestamp.slice(0, 16).replace("T", " ");
-  const status = r.exitCode === 0 ? "ok   " : "error";
-  return `  ${date}  ${status}  ${r.newIssueCount} new,  ${r.issueCount} total`;
+  if (r.kind === "check") {
+    const status = r.exitCode === 0 ? "ok   " : "error";
+    return `  ${date}  check  ${status}  ${r.newIssueCount} new,  ${r.issueCount} total`;
+  }
+  const subject = r.program === null ? r.toolName : `${r.toolName} ${r.program}`;
+  const rules = r.ruleIds.length > 0 ? `  [${r.ruleIds.join(", ")}]` : "";
+  return `  ${date}  hook   ${r.decision.padEnd(5)}  ${subject}${rules}  ${r.durationMs}ms`;
 }
 
 export async function runReport(
@@ -28,6 +24,7 @@ export async function runReport(
   const { fileManager, console: cons } = ctx;
 
   const last = typeof flags.last === "number" ? flags.last : 10;
+  const kind = flags.kind;
 
   let text: string;
   try {
@@ -43,7 +40,7 @@ export async function runReport(
     if (!trimmed) continue;
     try {
       const parsed = auditRecordSchema.parse(JSON.parse(trimmed));
-      records.push(parsed);
+      if (kind === undefined || parsed.kind === kind) records.push(parsed);
     } catch {
       // skip malformed lines
     }
@@ -51,11 +48,11 @@ export async function runReport(
 
   const recent = records.slice(-last);
   if (recent.length === 0) {
-    cons.info("No check runs recorded.");
+    cons.info(kind === undefined ? "No audit records." : `No ${String(kind)} records.`);
     return;
   }
 
-  cons.info("Recent check history:");
+  cons.info("Recent audit history:");
   for (const r of recent) {
     cons.info(formatRecord(r));
   }

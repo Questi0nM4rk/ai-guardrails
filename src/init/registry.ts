@@ -1,4 +1,5 @@
 import { agentRulesModule } from "@/init/modules/agent-rules";
+import { auditGitignoreModule } from "@/init/modules/audit-gitignore";
 import { baselineModule } from "@/init/modules/baseline";
 import { biomeConfigModule } from "@/init/modules/biome-config";
 import { claudeSettingsModule } from "@/init/modules/claude-settings";
@@ -40,6 +41,7 @@ export const ALL_INIT_MODULES: readonly InitModule[] = [
   githubActionsModule,
   toolInstallModule,
   baselineModule,
+  auditGitignoreModule,
 
   // New modules (v3.2)
   githubBranchProtectionModule,

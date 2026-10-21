@@ -135,10 +135,16 @@ program
 // ---------------------------------------------------------------------------
 program
   .command("report")
-  .description("Show recent check run history")
-  .option("--last <n>", "Number of runs to show", (v) => Number.parseInt(v, 10), 10)
+  .description("Show recent check runs and hook decisions from the audit log")
+  .option("--last <n>", "Number of records to show", (v) => Number.parseInt(v, 10), 10)
+  .addOption(
+    new Option("--kind <kind>", "Show only one kind of record").choices([
+      "hook",
+      "check",
+    ])
+  )
   .action(async (opts) => {
-    await runReport(getProjectDir(), { last: opts.last });
+    await runReport(getProjectDir(), { last: opts.last, kind: opts.kind });
   });
 
 // ---------------------------------------------------------------------------
