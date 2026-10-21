@@ -20,10 +20,15 @@ Feature: CI workflow generation
     When the CI workflow is generated
     Then the workflow should contain "hashFiles"
 
-  Scenario: Workflow does not reference ai-guardrails binary
+  Scenario: Workflow runs ai-guardrails check
     Given a typescript project for CI setup
     When the CI workflow is generated
-    Then the workflow should not contain "ai-guardrails"
+    Then the workflow should contain "bunx @questi0nm4rk/ai-guardrails check"
+
+  Scenario: Workflow runs ai-guardrails generate --check
+    Given a typescript project for CI setup
+    When the CI workflow is generated
+    Then the workflow should contain "bunx @questi0nm4rk/ai-guardrails generate --check"
 
   Scenario: Workflow contains biome check for typescript
     Given a typescript project for CI setup

@@ -66,8 +66,8 @@ flowchart LR
 Before a call, it parses shell commands into an AST and answers `ask` for dangerous ones, so the human decides.
 After an edit, it looks for suppression comments the edit added.
 2. **Commit hooks.** `init` wires lefthook to look for suppression comments and run the linters. Only issues new since the baseline fail.
-3. **CI.** The workflow `init` generates runs the linters directly (biome, tsc, ruff, pyright), codespell, markdownlint and gitleaks, because the `ai-guardrails` binary is not on the runner.
-This repo's own workflow builds the binary and runs `check`. `generate --check` can verify the generated configs in CI, but no workflow calls it yet.
+3. **CI.** The workflow `init` generates runs the linters directly (biome, tsc, ruff, pyright), codespell, markdownlint and gitleaks, then `bunx @questi0nm4rk/ai-guardrails check` and `generate --check`.
+This repo's own workflow builds the binary and runs `check`.
 
 It is built on [hook-kit](https://github.com/Questi0nM4rk/hook-kit) (the hook binary) and [shell-ast](https://github.com/Questi0nM4rk/shell-ast) (the command parser).
 

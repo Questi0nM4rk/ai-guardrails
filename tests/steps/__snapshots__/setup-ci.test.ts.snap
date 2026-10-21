@@ -29,6 +29,10 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+      - name: ai-guardrails check
+        run: bunx @questi0nm4rk/ai-guardrails check
+      - name: ai-guardrails generated configs
+        run: bunx @questi0nm4rk/ai-guardrails generate --check
 "
 `;
 
@@ -61,6 +65,10 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+      - name: ai-guardrails check
+        run: bunx @questi0nm4rk/ai-guardrails check
+      - name: ai-guardrails generated configs
+        run: bunx @questi0nm4rk/ai-guardrails generate --check
 "
 `;
 
@@ -100,6 +108,10 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+      - name: ai-guardrails check
+        run: bunx @questi0nm4rk/ai-guardrails check
+      - name: ai-guardrails generated configs
+        run: bunx @questi0nm4rk/ai-guardrails generate --check
 "
 `;
 
@@ -125,5 +137,9 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+      - name: ai-guardrails check
+        run: bunx @questi0nm4rk/ai-guardrails check
+      - name: ai-guardrails generated configs
+        run: bunx @questi0nm4rk/ai-guardrails generate --check
 "
 `;

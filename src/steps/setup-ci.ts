@@ -3,6 +3,8 @@ import type { FileManager } from "@/infra/file-manager";
 import type { StepResult } from "@/models/step-result";
 import { error, ok } from "@/models/step-result";
 
+const PACKAGE = "@questi0nm4rk/ai-guardrails";
+
 function buildCiWorkflow(languages: ReadonlySet<string>): string {
   const hasTs = languages.has("typescript");
   const hasPython = languages.has("python");
@@ -64,6 +66,12 @@ function buildCiWorkflow(languages: ReadonlySet<string>): string {
   steps.push("        env:");
   // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression syntax, not JS template
   steps.push("          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
+
+  // The tool itself: suppression-comment scan and generated-config drift
+  steps.push("      - name: ai-guardrails check");
+  steps.push(`        run: bunx ${PACKAGE} check`);
+  steps.push("      - name: ai-guardrails generated configs");
+  steps.push(`        run: bunx ${PACKAGE} generate --check`);
 
   return `name: AI Guardrails Check
 on:

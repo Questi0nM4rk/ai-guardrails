@@ -148,14 +148,14 @@ describe("setupCiStep", () => {
     }
   });
 
-  test("workflow does not reference ai-guardrails binary", async () => {
+  test("workflow runs check and generate --check through the package", async () => {
     for (const langs of [TS_ONLY, PY_ONLY, BOTH, NONE]) {
       const fm = new FakeFileManager();
       await setupCiStep("/project", fm, langs);
 
       const [, content] = fm.written[0] ?? ["", ""];
-      expect(content).not.toContain("ai-guardrails");
-      expect(content).not.toContain("install.sh");
+      expect(content).toContain("bunx @questi0nm4rk/ai-guardrails check");
+      expect(content).toContain("bunx @questi0nm4rk/ai-guardrails generate --check");
     }
   });
 
