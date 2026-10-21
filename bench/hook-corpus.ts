@@ -58,6 +58,7 @@ async function fire(row: Row, dir: string): Promise<Result> {
     ...(row.event === "PostToolUse" ? { tool_response: {} } : {}),
   };
   const proc = Bun.spawn([BIN], {
+    cwd: dir, // the hook logs to <cwd>/.ai-guardrails/audit.jsonl
     stdin: new Response(JSON.stringify(event)),
     stdout: "pipe",
     stderr: "pipe",

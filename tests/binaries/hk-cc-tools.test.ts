@@ -2,11 +2,14 @@
 // Skipped when the binary is missing (CI runs `bun run build:hk-cc` first).
 
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 const BIN = resolve(import.meta.dir, "..", "..", "dist", "ai-guardrails-hk-cc-tools");
 const SKIP = !existsSync(BIN);
+// The binary logs to <cwd>/.ai-guardrails/audit.jsonl; keep that out of the repo under test.
+const WORK = mkdtempSync(join(tmpdir(), "ag-hk-cc-"));
 
 interface Decision {
   hookSpecificOutput?: {
@@ -17,6 +20,7 @@ interface Decision {
 
 async function fire(input: Record<string, unknown>) {
   const proc = Bun.spawn([BIN], {
+    cwd: WORK,
     stdin: new Response(JSON.stringify(input)),
     stdout: "pipe",
     stderr: "pipe",
