@@ -40,7 +40,9 @@ function event(filePath: string, eventName: "PreToolUse" | "PostToolUse"): HookE
 describe("suppressCommentsRule", () => {
   test("returns null on PreToolUse (only fires post)", async () => {
     const filePath = tmpFile("// @ts-ignore\n", ".ts"); // ai-guardrails-allow: ts-ignore "test fixture string, not a real suppression"
-    expect(await evaluate(event(filePath, "PreToolUse"), modules)).toBeNull();
+    expect(
+      (await evaluate(event(filePath, "PreToolUse"), modules)).terminal
+    ).toBeNull();
   });
 
   test("escalates on unjustified ts-ignore", async () => {
@@ -48,11 +50,11 @@ describe("suppressCommentsRule", () => {
       "const x = 1;\n// @ts-ignore\nconst y: string = 1 as any;\n", // ai-guardrails-allow: ts-ignore "test fixture string, not a real suppression"
       ".ts"
     );
-    const decision = await evaluate(event(filePath, "PostToolUse"), modules);
+    const decision = (await evaluate(event(filePath, "PostToolUse"), modules)).terminal;
     expect(decision).not.toBeNull();
     if (decision === null) return;
-    expect(decision.kind).toBe("escalate");
-    if (decision.kind !== "escalate") return;
+    expect(decision.kind).toBe("ask");
+    if (decision.kind !== "ask") return;
     expect(decision.label).toBe("[suppress-comments]");
     expect(decision.reason).toContain("unjustified linter suppression");
   });
@@ -62,17 +64,21 @@ describe("suppressCommentsRule", () => {
       `const x: any = 1; // @ts-ignore // ai-guardrails-allow: ts-ignore "third-party type"\n`,
       ".ts"
     );
-    expect(await evaluate(event(filePath, "PostToolUse"), modules)).toBeNull();
+    expect(
+      (await evaluate(event(filePath, "PostToolUse"), modules)).terminal
+    ).toBeNull();
   });
 
   test("returns null for unknown extensions", async () => {
     const filePath = tmpFile("// noqa\n", ".unknown");
-    expect(await evaluate(event(filePath, "PostToolUse"), modules)).toBeNull();
+    expect(
+      (await evaluate(event(filePath, "PostToolUse"), modules)).terminal
+    ).toBeNull();
   });
 
   test("returns null when file is missing", async () => {
     expect(
-      await evaluate(event("/nonexistent/file.ts", "PostToolUse"), modules)
+      (await evaluate(event("/nonexistent/file.ts", "PostToolUse"), modules)).terminal
     ).toBeNull();
   });
 });

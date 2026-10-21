@@ -1,4 +1,4 @@
-import type { HookEvent } from "@questi0nm4rk/hook-kit";
+import type { EvaluationOutcome, HookEvent } from "@questi0nm4rk/hook-kit";
 import { evaluate } from "@questi0nm4rk/hook-kit";
 import { buildAllModules, loadHookConfig } from "@/check/ruleset";
 
@@ -43,11 +43,16 @@ export async function isDangerous(command: string): Promise<CheckResult | null> 
 /** Generic in-process evaluation — used by BDD step files. */
 export async function evaluateInProcess(event: ToolEvent): Promise<CheckResult> {
   const modules = buildAllModules(loadHookConfig());
-  const decision = await evaluate(synthesizeEvent(event, "ag-in-process"), modules);
-  if (decision === null) return { decision: "allow" };
-  if (decision.kind === "deny") return { decision: "deny", reason: decision.reason };
-  if (decision.kind === "escalate") return { decision: "ask", reason: decision.reason };
-  return { decision: "allow" };
+  return toCheckResult(
+    await evaluate(synthesizeEvent(event, "ag-in-process"), modules)
+  );
+}
+
+/** Maps a hook-kit outcome to the check result; only the terminal decides. */
+export function toCheckResult(outcome: EvaluationOutcome): CheckResult {
+  const terminal = outcome.terminal;
+  if (terminal === null) return { decision: "allow" };
+  return { decision: terminal.kind, reason: terminal.reason };
 }
 
 export { synthesizeEvent };

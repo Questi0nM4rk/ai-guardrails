@@ -43,19 +43,19 @@ function dynamicWriteRules(config: HooksConfig): Rule[] {
     writes.push(
       path(exactFileRegExp(file))
         .onWrite()
-        .escalate(`Writing to managed file: ${file}`, LABEL)
+        .ask(`Writing to managed file: ${file}`, LABEL)
     );
   }
   for (const file of config.managedFiles ?? []) {
     writes.push(
       path(exactFileRegExp(file))
         .onWrite()
-        .escalate(`Writing to managed file: ${file}`, LABEL)
+        .ask(`Writing to managed file: ${file}`, LABEL)
     );
   }
   for (const p of config.managedPaths ?? []) {
     writes.push(
-      path(literalRegExp(p)).onWrite().escalate(`Writing to managed path: ${p}`, LABEL)
+      path(literalRegExp(p)).onWrite().ask(`Writing to managed path: ${p}`, LABEL)
     );
   }
   return writes;
@@ -65,23 +65,17 @@ function dynamicRedirectRules(config: HooksConfig): Rule[] {
   const reds: Rule[] = [];
   for (const file of DEFAULT_MANAGED_FILES) {
     reds.push(
-      redirect(exactFileRegExp(file)).escalate(
-        `Redirect into managed file: ${file}`,
-        LABEL
-      )
+      redirect(exactFileRegExp(file)).ask(`Redirect into managed file: ${file}`, LABEL)
     );
   }
   for (const file of config.managedFiles ?? []) {
     reds.push(
-      redirect(exactFileRegExp(file)).escalate(
-        `Redirect into managed file: ${file}`,
-        LABEL
-      )
+      redirect(exactFileRegExp(file)).ask(`Redirect into managed file: ${file}`, LABEL)
     );
   }
   for (const p of config.managedPaths ?? []) {
     reds.push(
-      redirect(literalRegExp(p)).escalate(`Redirect into managed path: ${p}`, LABEL)
+      redirect(literalRegExp(p)).ask(`Redirect into managed path: ${p}`, LABEL)
     );
   }
   return reds;
@@ -89,7 +83,7 @@ function dynamicRedirectRules(config: HooksConfig): Rule[] {
 
 function dynamicReadRules(config: HooksConfig): Rule[] {
   return (config.protectedReadPaths ?? []).map((p) =>
-    path(literalRegExp(p)).onRead().escalate(`Reading protected path: ${p}`, LABEL)
+    path(literalRegExp(p)).onRead().ask(`Reading protected path: ${p}`, LABEL)
   );
 }
 

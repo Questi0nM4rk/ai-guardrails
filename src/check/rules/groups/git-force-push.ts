@@ -14,7 +14,7 @@ export const gitForcePushModule: HookModule = createModule(
     cmd("git", "push")
       .withFlag("--force")
       .withoutFlag("--force-with-lease")
-      .escalate("git push --force", LABEL),
+      .ask("git push --force", LABEL),
   ]
 );
 

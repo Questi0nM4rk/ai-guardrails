@@ -14,11 +14,11 @@ export const chmodWorldWritableModule: HookModule = createModule(
     cmd("chmod")
       .withFlag("--recursive")
       .argIncludes("777")
-      .escalate("chmod --recursive 777 (world-writable recursive)", LABEL),
+      .ask("chmod --recursive 777 (world-writable recursive)", LABEL),
     cmd("chmod")
       .withFlag("--recursive")
       .argIncludes("a+rwx")
-      .escalate("chmod --recursive a+rwx (world-writable recursive)", LABEL),
+      .ask("chmod --recursive a+rwx (world-writable recursive)", LABEL),
   ]
 );
 

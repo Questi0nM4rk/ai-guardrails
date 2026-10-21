@@ -14,7 +14,7 @@ export const destructiveRmModule: HookModule = createModule(
     cmd("rm")
       .withFlag("--recursive")
       .withFlag("--force")
-      .escalate("rm with --recursive and --force flags", LABEL),
+      .ask("rm with --recursive and --force flags", LABEL),
   ]
 );
 

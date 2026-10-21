@@ -14,7 +14,7 @@ export const remoteCodeExecModule: HookModule = createModule(
     matchers: ["Bash"],
   },
   [
-    pipe(FETCHERS, PIPE_SHELLS).escalate(
+    pipe(FETCHERS, PIPE_SHELLS).ask(
       "curl/wget piped into a shell (remote code execution)",
       LABEL
     ),

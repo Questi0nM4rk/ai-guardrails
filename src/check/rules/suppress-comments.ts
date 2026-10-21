@@ -21,7 +21,7 @@ export function suppressCommentsRule(): Rule {
           ? `\n  …and ${findings.length - PREVIEW_LIMIT} more`
           : "";
       return {
-        kind: "escalate",
+        kind: "ask",
         reason:
           `unjustified linter suppression(s) added to ${filePath}:\n${summary}${more}\n\n` +
           `If intentional, add an inline justification:\n` +

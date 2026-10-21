@@ -11,18 +11,18 @@ export const gitDestructiveModule: HookModule = createModule(
     matchers: ["Bash"],
   },
   [
-    cmd("git", "reset").withFlag("--hard").escalate("git reset --hard", LABEL),
+    cmd("git", "reset").withFlag("--hard").ask("git reset --hard", LABEL),
     cmd("git", "checkout")
       .withDdash()
-      .escalate("git checkout -- (discard working tree changes)", LABEL),
+      .ask("git checkout -- (discard working tree changes)", LABEL),
     cmd("git", "restore")
       .withDdash()
-      .escalate("git restore -- (discard working tree changes)", LABEL),
-    cmd("git", "clean").withFlag("--force").escalate("git clean --force", LABEL),
+      .ask("git restore -- (discard working tree changes)", LABEL),
+    cmd("git", "clean").withFlag("--force").ask("git clean --force", LABEL),
     cmd("git", "branch")
       .withFlag("--delete")
       .withFlag("--force")
-      .escalate("git branch --delete --force (force delete)", LABEL),
+      .ask("git branch --delete --force (force delete)", LABEL),
   ]
 );
 

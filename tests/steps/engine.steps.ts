@@ -30,13 +30,9 @@ async function evalIn(event: ToolEvent, world: EngineWorld): Promise<CheckResult
   // Build modules with explicit config — bypass the cwd-config loader.
   const { evaluate } = await import("@questi0nm4rk/hook-kit");
   const { buildAllModules } = await import("@/check/ruleset");
-  const { synthesizeEvent } = await import("@/check/in-process");
+  const { synthesizeEvent, toCheckResult } = await import("@/check/in-process");
   const modules = buildAllModules(world.config);
-  const decision = await evaluate(synthesizeEvent(event, "ag-test"), modules);
-  if (decision === null) return { decision: "allow" };
-  if (decision.kind === "deny") return { decision: "deny", reason: decision.reason };
-  if (decision.kind === "escalate") return { decision: "ask", reason: decision.reason };
-  return { decision: "allow" };
+  return toCheckResult(await evaluate(synthesizeEvent(event, "ag-test"), modules));
 }
 
 // ─── Given ───────────────────────────────────────────────────────────────────

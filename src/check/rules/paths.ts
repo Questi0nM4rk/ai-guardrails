@@ -65,15 +65,15 @@ function toRules(paths: readonly ProtectedPath[], event: "write" | "read"): Rule
     .filter((p) => p.event === event)
     .map((p) =>
       event === "write"
-        ? path(p.pattern).onWrite().escalate(p.reason, LABEL)
-        : path(p.pattern).onRead().escalate(p.reason, LABEL)
+        ? path(p.pattern).onWrite().ask(p.reason, LABEL)
+        : path(p.pattern).onRead().ask(p.reason, LABEL)
     );
 }
 
 function toRedirectRules(paths: readonly ProtectedPath[]): Rule[] {
   return paths
     .filter((p) => p.event === "write")
-    .map((p) => redirect(p.pattern).escalate(p.reason, LABEL));
+    .map((p) => redirect(p.pattern).ask(p.reason, LABEL));
 }
 
 export const defaultWriteModule: HookModule = createModule(

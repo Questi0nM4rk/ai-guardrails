@@ -13,11 +13,9 @@ export const gitBypassHooksModule: HookModule = createModule(
   [
     cmd("git", "commit")
       .withFlag("--no-verify")
-      .escalate("git commit --no-verify (bypasses hooks)", LABEL),
+      .ask("git commit --no-verify (bypasses hooks)", LABEL),
     // -n is NOT aliased globally (means --dry-run for git push, --no-checkout for git clone).
-    cmd("git", "commit")
-      .withFlag("-n")
-      .escalate("git commit -n (bypasses hooks)", LABEL),
+    cmd("git", "commit").withFlag("-n").ask("git commit -n (bypasses hooks)", LABEL),
   ]
 );
 

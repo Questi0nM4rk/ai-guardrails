@@ -28,7 +28,7 @@ describe.skipIf(SKIP)("ai-guardrails-hk shell wrapper", () => {
   test("escalates git push --force — exit 1, marker on stdout", async () => {
     const { stdout, exitCode } = await run("git push --force origin main");
     expect(exitCode).toBe(1);
-    expect(stdout).toContain("[hook-kit] needs review");
+    expect(stdout).toContain("[ai-guardrails] needs review");
     expect(stdout).toContain("[ai-guardrails]");
   });
 
