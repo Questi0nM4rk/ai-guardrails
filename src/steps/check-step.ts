@@ -50,7 +50,7 @@ export async function checkStep(
 
     if (skipped > 0) {
       cons?.warning(
-        `${skipped} runner(s) skipped — run \`ai-guardrails init\` to install missing tools`
+        `${skipped} runner(s) skipped because their tool is missing — install them; \`ai-guardrails init\` lists the install commands`
       );
     }
 
@@ -80,11 +80,15 @@ export async function checkStep(
     );
     const baselinedCount = afterAllow.length - newIssues.length;
 
+    const skippedNote =
+      skipped > 0 ? ` (${skipped} runner(s) skipped, not checked)` : "";
     const msg =
       newIssues.length === 0
         ? baselinedCount > 0
-          ? `No new issues (${baselinedCount} baselined)`
-          : "No issues found"
+          ? `No new issues (${baselinedCount} baselined)${skippedNote}`
+          : skipped > 0
+            ? `No issues found by the runners that ran${skippedNote}`
+            : "No issues found"
         : `Found ${newIssues.length} new issue(s)${baselinedCount > 0 ? ` (${baselinedCount} baselined)` : ""}`;
 
     return {

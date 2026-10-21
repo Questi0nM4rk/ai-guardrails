@@ -5,6 +5,7 @@ const SUPPRESSION_PATTERNS: Record<string, RegExp[]> = {
   python: [/# noqa/, /# type:\s*ignore/, /# pragma:\s*no cover/, /# pylint:\s*disable/],
   typescript: [
     /\/\/\s*@ts-ignore/,
+    /\/\/\s*@ts-expect-error/,
     /\/\/\s*@ts-nocheck/,
     /eslint-disable/, // ai-guardrails-allow: suppress-comments/eslint-disable "pattern definition — not an active suppression"
     /\/\*\s*tslint:disable/,

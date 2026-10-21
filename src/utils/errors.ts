@@ -5,7 +5,11 @@ export function isEnoent(err: unknown): boolean {
 }
 
 /** Stable codes: what the person sees and what a script can match on. */
-export type GuardrailsErrorCode = "AG_HOOK_CONFIG_INVALID";
+export type GuardrailsErrorCode =
+  | "AG_HOOK_CONFIG_INVALID"
+  | "AG_LINTER_OUTPUT_UNPARSEABLE"
+  | "AG_AUDIT_READ_FAILED"
+  | "AG_AUDIT_WRITE_FAILED";
 
 /** A failure the project names: a stable code plus a message that says what to do. */
 export class GuardrailsError extends Error {

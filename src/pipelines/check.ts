@@ -1,3 +1,4 @@
+import { AUDIT_PATH } from "@/models/paths";
 import type { Pipeline, PipelineContext, PipelineResult } from "@/pipelines/types";
 import { appendAuditRecord } from "@/steps/append-audit-record";
 import { checkStep } from "@/steps/check-step";
@@ -5,6 +6,7 @@ import { detectLanguagesStep } from "@/steps/detect-languages";
 import { loadConfigStep } from "@/steps/load-config";
 import type { ReportFormat } from "@/steps/report-step";
 import { reportStep } from "@/steps/report-step";
+import { GuardrailsError } from "@/utils/errors";
 
 /** Exit 0 = clean, 1 = new issues found, 2 = config or tool error (no issues counted). */
 export function checkExitCode(result: PipelineResult): number {
@@ -80,20 +82,28 @@ export const checkPipeline: Pipeline = {
   async run(ctx: PipelineContext): Promise<PipelineResult> {
     const startedAt = Date.now();
     const { result, totalIssues } = await runChecks(ctx);
-    await appendAuditRecord(
-      ctx.projectDir,
-      {
-        kind: "check",
-        timestamp: new Date(startedAt).toISOString(),
-        command: "check",
-        projectDir: ctx.projectDir,
-        durationMs: Date.now() - startedAt,
-        issueCount: totalIssues,
-        newIssueCount: result.issueCount ?? 0,
-        exitCode: checkExitCode(result),
-      },
-      ctx.fileManager
-    );
+    try {
+      await appendAuditRecord(
+        ctx.projectDir,
+        {
+          kind: "check",
+          timestamp: new Date(startedAt).toISOString(),
+          command: "check",
+          projectDir: ctx.projectDir,
+          durationMs: Date.now() - startedAt,
+          issueCount: totalIssues,
+          newIssueCount: result.issueCount ?? 0,
+          exitCode: checkExitCode(result),
+        },
+        ctx.fileManager
+      );
+    } catch (err: unknown) {
+      throw new GuardrailsError(
+        "AG_AUDIT_WRITE_FAILED",
+        `cannot write ${AUDIT_PATH}: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
+      );
+    }
     return result;
   },
 };

@@ -11,6 +11,7 @@ import { runQuery } from "@/commands/query";
 import { runReport } from "@/commands/report";
 import { runSnapshot } from "@/commands/snapshot";
 import { runStatus } from "@/commands/status";
+import { GuardrailsError } from "@/utils/errors";
 import pkg from "../package.json";
 
 const program = new Command()
@@ -213,6 +214,7 @@ program
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   const msg = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`Fatal: ${msg}\n`);
+  const code = err instanceof GuardrailsError ? `${err.code}: ` : "";
+  process.stderr.write(`Fatal: ${code}${msg}\n`);
   process.exit(2);
 });

@@ -3,6 +3,7 @@ import type { CommandRunner } from "@/infra/command-runner";
 import type { LintIssue } from "@/models/lint-issue";
 import type { LinterRunner, RunOptions } from "@/runners/types";
 import { applyFingerprints } from "@/utils/apply-fingerprints";
+import { GuardrailsError } from "@/utils/errors";
 import { safeParseJson } from "@/utils/parse";
 
 interface GolangciIssue {
@@ -31,10 +32,15 @@ export function parseGolangciOutput(
   json: string,
   projectDir: string
 ): Omit<LintIssue, "fingerprint">[] {
+  if (json.trim() === "") return [];
   const parsed = safeParseJson(json);
-  if (parsed === null) return [];
-
-  if (!isGolangciOutput(parsed)) return [];
+  if (!isGolangciOutput(parsed)) {
+    throw new GuardrailsError(
+      "AG_LINTER_OUTPUT_UNPARSEABLE",
+      "golangci-lint stdout is not its JSON report, so its issues cannot be read. " +
+        "Run `golangci-lint run --output.json.path=stdout ./...` to see what it prints."
+    );
+  }
 
   const rawIssues = parsed.Issues;
   if (!rawIssues) return [];
@@ -58,27 +64,34 @@ export function parseGolangciOutput(
 }
 
 /**
- * Detect golangci-lint version and choose the appropriate JSON output flag.
- * v1.64+ uses --output.json.path=stdout; older versions use --out-format=json.
+ * Detect golangci-lint version and choose the appropriate JSON output flags.
+ * v1.64+ uses --output.json.path=stdout and sends its text report to /dev/null so
+ * stdout carries only the JSON (no text, no stats); older versions use --out-format=json.
  */
 async function detectVersionFlag(
   commandRunner: CommandRunner,
   cwd: string
-): Promise<string> {
+): Promise<string[]> {
   const result = await commandRunner.run(["golangci-lint", "--version"], { cwd });
   const match = /(\d+)\.(\d+)/.exec(result.stdout);
   const major = Number.parseInt(match?.[1] ?? "0", 10);
   const minor = Number.parseInt(match?.[2] ?? "0", 10);
   const isV164Plus = major > 1 || (major === 1 && minor >= 64);
-  return isV164Plus ? "--output.json.path=stdout" : "--out-format=json";
+  return isV164Plus
+    ? [
+        "--output.json.path=stdout",
+        "--output.text.path=/dev/null",
+        "--show-stats=false",
+      ]
+    : ["--out-format=json"];
 }
 
-let cachedVersionFlagPromise: Promise<string> | undefined;
+let cachedVersionFlagPromise: Promise<string[]> | undefined;
 
 async function getVersionFlag(
   commandRunner: CommandRunner,
   cwd: string
-): Promise<string> {
+): Promise<string[]> {
   if (cachedVersionFlagPromise === undefined) {
     cachedVersionFlagPromise = detectVersionFlag(commandRunner, cwd);
   }
@@ -107,9 +120,9 @@ export const golangciLintRunner: LinterRunner = {
 
   async run(opts: RunOptions): Promise<LintIssue[]> {
     const { projectDir, commandRunner, fileManager } = opts;
-    const jsonFlag = await getVersionFlag(commandRunner, projectDir);
+    const jsonFlags = await getVersionFlag(commandRunner, projectDir);
     const result = await commandRunner.run(
-      ["golangci-lint", "run", jsonFlag, "./..."],
+      ["golangci-lint", "run", ...jsonFlags, "./..."],
       { cwd: projectDir }
     );
     const raw = parseGolangciOutput(result.stdout, projectDir);

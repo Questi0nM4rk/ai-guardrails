@@ -10,15 +10,29 @@ import { findCalls, parse, resolvedCmd, unwrapDeep } from "@questi0nm4rk/shell-a
 import type { FileManager } from "@/infra/file-manager";
 import { appendAuditRecord } from "@/steps/append-audit-record";
 
+// A program name is short and made of name characters; anything else, or a long
+// token, may be a secret typed as the command word, so it is never logged.
+const PROGRAM_NAME = /^[A-Za-z][A-Za-z0-9._+-]{0,31}$/;
+
+function isLoggableProgram(name: string): boolean {
+  return (
+    PROGRAM_NAME.test(name) &&
+    !/[A-Z0-9]{12,}/.test(name) &&
+    !/^[A-Za-z0-9]{24,}$/.test(name)
+  );
+}
+
 /** Resolved name of the first command in a Bash command (`sudo rm -rf x` is `rm`),
- *  or null when the command does not parse or has no static command word. */
+ *  or null when the command does not parse, has no static command word, or the word
+ *  does not look like a program name. */
 export async function resolveProgram(command: string): Promise<string | null> {
   try {
     const first = findCalls(await parse(command))[0];
     if (first === undefined) return null;
     const layers = unwrapDeep(first);
     const innermost = layers[layers.length - 1];
-    return (innermost !== undefined ? resolvedCmd(innermost) : undefined) ?? null;
+    const name = (innermost !== undefined ? resolvedCmd(innermost) : undefined) ?? null;
+    return name !== null && isLoggableProgram(name) ? name : null;
   } catch {
     return null;
   }

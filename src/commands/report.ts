@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { buildContext } from "@/commands/context";
 import { type AuditRecord, auditRecordSchema } from "@/models/audit-record";
 import { AUDIT_PATH } from "@/models/paths";
+import { GuardrailsError, isEnoent } from "@/utils/errors";
 
 export type ReportKind = AuditRecord["kind"];
 
@@ -29,12 +30,20 @@ export async function runReport(
   let text: string;
   try {
     text = await fileManager.readText(join(projectDir, AUDIT_PATH));
-  } catch {
+  } catch (err: unknown) {
+    if (!isEnoent(err)) {
+      throw new GuardrailsError(
+        "AG_AUDIT_READ_FAILED",
+        `cannot read ${AUDIT_PATH}: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
+      );
+    }
     cons.info("No audit log found. Run ai-guardrails check first.");
     return;
   }
 
   const records: AuditRecord[] = [];
+  let malformed = 0;
   for (const l of text.split("\n")) {
     const trimmed = l.trim();
     if (!trimmed) continue;
@@ -42,11 +51,14 @@ export async function runReport(
       const parsed = auditRecordSchema.parse(JSON.parse(trimmed));
       if (kind === undefined || parsed.kind === kind) records.push(parsed);
     } catch {
-      // skip malformed lines
+      malformed++;
     }
   }
+  if (malformed > 0) {
+    process.stderr.write(`${malformed} malformed audit line(s) skipped\n`);
+  }
 
-  const recent = records.slice(-last);
+  const recent = records.slice(Math.max(0, records.length - last));
   if (recent.length === 0) {
     cons.info(kind === undefined ? "No audit records." : `No ${String(kind)} records.`);
     return;

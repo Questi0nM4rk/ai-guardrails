@@ -45,6 +45,17 @@ describe("parseGolangciOutput", () => {
     expect(first.severity).toBe("error");
   });
 
+  test("throws AG_LINTER_OUTPUT_UNPARSEABLE when stdout is JSON followed by text", () => {
+    const withSummary = `${JSON.stringify({ Issues: [] })}\n3 issues:\n* unused: 2\n`;
+    expect(() => parseGolangciOutput(withSummary, PROJECT_DIR)).toThrow(
+      expect.objectContaining({ code: "AG_LINTER_OUTPUT_UNPARSEABLE" })
+    );
+  });
+
+  test("returns [] for empty stdout", () => {
+    expect(parseGolangciOutput("", PROJECT_DIR)).toHaveLength(0);
+  });
+
   test("returns [] when Issues is null", () => {
     const json = JSON.stringify({ Issues: null });
     const issues = parseGolangciOutput(json, PROJECT_DIR);
@@ -85,11 +96,17 @@ describe("golangciLintRunner.run", () => {
       stderr: "",
       exitCode: 0,
     });
-    runner.register(["golangci-lint", "run", "--output.json.path=stdout", "./..."], {
-      stdout: FIXTURE_JSON,
-      stderr: "",
-      exitCode: 1,
-    });
+    runner.register(
+      [
+        "golangci-lint",
+        "run",
+        "--output.json.path=stdout",
+        "--output.text.path=/dev/null",
+        "--show-stats=false",
+        "./...",
+      ],
+      { stdout: FIXTURE_JSON, stderr: "", exitCode: 1 }
+    );
 
     const issues = await golangciLintRunner.run({
       projectDir: PROJECT_DIR,
@@ -102,6 +119,8 @@ describe("golangciLintRunner.run", () => {
       "golangci-lint",
       "run",
       "--output.json.path=stdout",
+      "--output.text.path=/dev/null",
+      "--show-stats=false",
       "./...",
     ]);
     expect(issues).toHaveLength(2);
