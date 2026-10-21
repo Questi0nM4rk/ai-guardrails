@@ -16,3 +16,14 @@ Feature: Fresh project initialization
       | shell      |
       | cpp        |
       | lua        |
+
+  Scenario Outline: generate --check passes right after init on bare <lang> project
+    Given a bare "<lang>" fixture project
+    When I run ai-guardrails init
+    And I run ai-guardrails generate --check
+    Then the exit code should be 0
+
+    Examples:
+      | lang       |
+      | typescript |
+      | go         |

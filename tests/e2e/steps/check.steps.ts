@@ -24,3 +24,12 @@ Then<E2EWorld>("global guardrails configs should exist", async (world: E2EWorld)
   expect(world.project.hasFile("lefthook.yml")).toBe(true);
   expect(world.project.hasFile(".claude/settings.json")).toBe(true);
 });
+
+When<E2EWorld>("I run ai-guardrails generate --check", async (world: E2EWorld) => {
+  world.result = await world.project.run(world.binaryPath, [
+    "generate",
+    "--check",
+    "--project-dir",
+    ".",
+  ]);
+});
