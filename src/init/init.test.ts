@@ -216,3 +216,34 @@ test("OpenCode gets its plugin entry, merged into an opencode.json that exists, 
   const pkg = readFileSync(join(dir, "package.json"), "utf8");
   expect(pkg).toContain("--security strict-but-asks");
 });
+
+test("merging keeps the project's package.json but not an older guard profile, and adds no second plugin", () => {
+  const dir = projectDir();
+  writeIn(
+    dir,
+    "package.json",
+    '{ "name": "theirs", "scripts": { "build:guard": "hook-kit build --security strict-deny" } }\n',
+  );
+  // the entry init writes, with its keys in the other order
+  writeIn(
+    dir,
+    "opencode.json",
+    '{ "plugins": [{ "options": { "guard": "dist/guard" }, "package": "./node_modules/@questi0nm4rk/hook-kit/adapters/opencode" }] }\n',
+  );
+  const answers = answersFile({
+    ...FULL,
+    harnesses: ["opencode"],
+    "file:package.json": "merge",
+    "file:opencode.json": "merge",
+  });
+
+  const applied = qsmStack(["init", "apply", dir, "--answers", answers]);
+
+  expect(applied.exit).toBe(0);
+  const pkg = readFileSync(join(dir, "package.json"), "utf8");
+  expect(pkg).toContain('"name": "theirs"');
+  expect(pkg).toContain("--security strict-but-asks");
+  expect(pkg).not.toContain("--security strict-deny");
+  const config = readFileSync(join(dir, "opencode.json"), "utf8");
+  expect(config.split("adapters/opencode")).toHaveLength(2);
+});

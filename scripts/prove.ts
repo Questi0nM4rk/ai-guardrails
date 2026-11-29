@@ -266,7 +266,9 @@ run(["bun", "install"], { cwd: opencode });
 const asking = run(["bun", "run", "build:guard"], { cwd: opencode });
 hold(
   "its guard builds with the profile that asks",
-  asking.exit === 0 && existsSync(join(opencode, "dist/guard")),
+  asking.exit === 0 &&
+    existsSync(join(opencode, "dist/guard")) &&
+    readFileSync(join(opencode, "package.json"), "utf8").includes("--security strict-but-asks"),
   asking,
   lineWith(asking.stdout + asking.stderr, "strict-but-asks").slice(0, 200),
 );

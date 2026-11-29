@@ -71,6 +71,20 @@ function isList(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
+/** A value as text that does not depend on the order its keys were written in. */
+function canonical(value: unknown): string {
+  if (isList(value)) {
+    return `[${value.map((one) => canonical(one)).join(",")}]`;
+  }
+  if (isRecord(value)) {
+    const fields = Object.keys(value)
+      .toSorted()
+      .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`);
+    return `{${fields.join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function parsedObject(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text);
@@ -94,8 +108,31 @@ function mergedObject(
     } else if (isRecord(mine) && isRecord(value)) {
       out[key] = mergedObject(mine, value);
     } else if (isList(mine) && isList(value)) {
-      const have = new Set(mine.map((one) => JSON.stringify(one)));
-      out[key] = [...mine, ...value.filter((one) => !have.has(JSON.stringify(one)))];
+      const have = new Set(mine.map((one) => canonical(one)));
+      out[key] = [...mine, ...value.filter((one) => !have.has(canonical(one)))];
+    }
+  }
+  return out;
+}
+
+/** The keys of a merged file that are init's own: a merge keeps what the project wrote, except
+ * here, where the value is derived from the answers and an older one would contradict them. */
+const OWNED: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+  // the guard's security profile follows the chosen harnesses
+  "package.json": [["scripts", "build:guard"]],
+};
+
+function withOwned(
+  path: string,
+  merged: Record<string, unknown>,
+  ours: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out = { ...merged };
+  for (const [group, key] of OWNED[path] ?? []) {
+    const mine = ours[group];
+    const theirs = out[group];
+    if (isRecord(mine) && mine[key] !== undefined && isRecord(theirs)) {
+      out[group] = { ...theirs, [key]: mine[key] };
     }
   }
   return out;
@@ -120,7 +157,7 @@ export function mergeOf(path: string, existing: string, wanted: string): string 
   if (theirs === null || ours === null) {
     return null;
   }
-  const merged = mergedObject(theirs, ours);
+  const merged = withOwned(path, mergedObject(theirs, ours), ours);
   // unchanged when nothing was added, so a second run rewrites nothing
   return JSON.stringify(merged) === JSON.stringify(theirs)
     ? existing
