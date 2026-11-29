@@ -14,6 +14,7 @@ import { fail, type Outcome, ok, onPath } from "../lib/outcome.ts";
 import { QsmError } from "../lib/qsm-error.ts";
 import { parseManifest } from "../lib/qsm-manifest.ts";
 import { reapOrphaned, reapOwned } from "../lib/reap.ts";
+import { resolve } from "node:path";
 import manifestJson from "../qsm.json" with { type: "json" };
 import { dirOf, err, optOneOf, required, requireRepo } from "./call.ts";
 import {
@@ -33,6 +34,7 @@ import {
 import { type GateOutcome, gatesCode, judge, runGates } from "./engine/gate-runner.ts";
 import { resolveRef } from "./engine/gitref.ts";
 import { HOOK_POINTS, type HookPoint, REGISTRY } from "./engine/registry.ts";
+import { probe } from "./engine/probe.ts";
 import { suppressionReport } from "./engine/suppressions.ts";
 import { slowCheckers } from "./engine/timings.ts";
 import { inOwnTemp, sweepScratch } from "./engine/tree.ts";
@@ -204,7 +206,17 @@ const hook: Handler = async (call) => {
 
 const suppressions: Handler = (call) => ok(undefined, suppressionReport(stringList(call, "file")));
 
-const handlers = { ...initHandlers, ...sessionHandlers, check, doctor, hook, suppressions };
+const probeTool: Handler = (call) => ok(undefined, probe(resolve(dirOf(call))));
+
+const handlers = {
+  ...initHandlers,
+  ...sessionHandlers,
+  check,
+  doctor,
+  hook,
+  probe: probeTool,
+  suppressions,
+};
 
 /** One run around a handler: first what a killed run left is removed, then the handler works in
  * a temp directory of its own, and last what it left running is ended. A failure in any of the
