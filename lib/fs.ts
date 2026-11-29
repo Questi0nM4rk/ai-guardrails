@@ -48,6 +48,10 @@ const pending = new Set<Promise<void>>();
  * result is printed and the process ends.
  */
 export function say(line: string): void {
+  // a stream that was ended takes nothing more, and a write to it is an error nobody catches
+  if (process.stderr.writableEnded) {
+    return;
+  }
   const written = new Promise<void>((resolve) => {
     // the callback comes when the line has left the process, or when it cannot (the reader is
     // gone): either way nothing is left to wait for
