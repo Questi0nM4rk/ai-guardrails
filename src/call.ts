@@ -2,12 +2,12 @@
 // can refuse (a QsmError, which runCli turns into its outcome).
 
 import { type Call, optionalString } from "../lib/cli-base.ts";
+import { say } from "../lib/fs.ts";
 import { QsmError } from "../lib/qsm-error.ts";
 import { findRepoRoot } from "./engine/config.ts";
 
-export function err(line: string): void {
-  process.stderr.write(`${line}\n`);
-}
+/** One report line on stderr, written before the call returns. */
+export const err = say;
 
 /** The argument when it is one of `values`, undefined when it was not given. */
 export function optOneOf<T extends string>(

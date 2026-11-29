@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sleepSync } from "bun";
 import { isAlive } from "./detach.ts";
+import { say } from "./fs.ts";
 import { QsmError } from "./qsm-error.ts";
 
 export const OWNER_VAR = "QSM_OWNER";
@@ -142,7 +143,7 @@ function reapNamed(tool: string, find: () => readonly Proc[], why: string): void
     for (const p of left.filter((l) => !killed.has(l.pid))) {
       try {
         process.kill(p.pid, "SIGKILL");
-        console.error(`${tool}: killed ${p.pid} ${p.cmd}, ${why}`);
+        say(`${tool}: killed ${p.pid} ${p.cmd}, ${why}`);
       } catch (cause) {
         if (!(cause instanceof Error && "code" in cause && cause.code === "ESRCH")) {
           throw new QsmError("failed", `${tool}: cannot kill ${p.pid} ${p.cmd}`, {
@@ -210,6 +211,6 @@ function deadRunDirs(tool: string, base: string = tmpdir()): string[] {
 export function sweepNamed(tool: string, base: string = tmpdir(), why = LEFT_BY_CRASH): void {
   for (const dir of deadRunDirs(tool, base)) {
     rmSync(dir, { recursive: true, force: true });
-    console.error(`${tool}: removed ${dir}, ${why}`);
+    say(`${tool}: removed ${dir}, ${why}`);
   }
 }

@@ -24,6 +24,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isAlive } from "../../lib/detach.ts";
+import { say } from "../../lib/fs.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { git, type GitRun, scratchEnv } from "./gitref.ts";
 import { arrayOf, recordOf, str } from "./json.ts";
@@ -48,7 +49,7 @@ export function sweepScratch(): void {
     if (pid !== undefined && !isAlive(Number(pid))) {
       const path = join(parent, entry);
       rmSync(path, { recursive: true, force: true });
-      console.error(`qsm-stack: removed ${path}, left by a run that ended before its cleanup`);
+      say(`qsm-stack: removed ${path}, left by a run that ended before its cleanup`);
     }
   }
 }

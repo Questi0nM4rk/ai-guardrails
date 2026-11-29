@@ -24,3 +24,4 @@
 {"expect":"deny","command":"sudo /usr/bin/env -u Y QSM_STACK_ALLOW=1 git commit -m x"}
 {"expect":"deny","command":"bash -c 'QSM_STACK_ALLOW=1 git commit -m x'"}
 {"expect":"pass","command":"env OTHER=1 QSM_STACK_ALLOWED=1 ls"}
+{"expect":"pass","command":"set -a; pwd"}

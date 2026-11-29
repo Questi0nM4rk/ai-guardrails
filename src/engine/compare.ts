@@ -14,6 +14,7 @@ import {
 } from "./config.ts";
 import { describeSets, givenSet, type SetSize } from "./file-sets.ts";
 import type { Finding, Tally } from "./findings.ts";
+import { say } from "../../lib/fs.ts";
 import { onPath } from "../../lib/outcome.ts";
 import { isErrno } from "./errors.ts";
 import { type Sha, scratchEnv, type TreeSide } from "./gitref.ts";
@@ -483,9 +484,7 @@ export type Verdict = { check: string; summary: string; lines?: string[] } & (
   | { kind: "skipped" | "missing-binary" | "missing-config" | "not-measured" }
 );
 
-function warn(line: string): void {
-  process.stderr.write(`${line}\n`);
-}
+const warn = say;
 
 /** What a check run says once, before its verdicts: the file sets, each
  * warning about how it ran, and where each checker's results came from. */
