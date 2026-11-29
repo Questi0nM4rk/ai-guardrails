@@ -3,6 +3,7 @@
 // of its deadline), so none runs without one and none carries a limit of its own.
 
 import { type SpawnSyncReturns, spawn as spawnChild } from "node:child_process";
+import { ownerEnv } from "../../lib/reap.ts";
 import { isErrno } from "./errors.ts";
 
 export type Spawned = Pick<
@@ -64,7 +65,9 @@ export function spawnAsync(
   return new Promise((resolvePromise, rejectPromise) => {
     // `env` named: Bun resolves the binary against the PATH the process started with unless it is
     // handed one, and a test puts a fake first.
-    const child = spawnChild(command, args, { cwd, detached: true, env });
+    // Every process a run starts carries its owner mark, so what outlives the run can be found.
+    const marked = { ...env, ...ownerEnv("qsm-stack") };
+    const child = spawnChild(command, args, { cwd, detached: true, env: marked });
     // A tool that reads stdin sees the end of it, as it did under spawnSync.
     child.stdin.end();
     let stdout = "";

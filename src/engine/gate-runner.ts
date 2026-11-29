@@ -496,7 +496,9 @@ async function runGate(
             checksAt(root, before, { kind: "commit", sha: after }, point),
           );
     default:
-      throw new QsmError("failed", `unknown gate '${String(name satisfies never)}'`);
+      throw new QsmError("failed", `unknown gate '${String(name satisfies never)}'`, {
+        next: "name only the gates qsm-stack init offers in .qsm-stack/gates.json",
+      });
   }
 }
 

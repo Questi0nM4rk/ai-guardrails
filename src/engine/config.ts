@@ -197,7 +197,9 @@ export function isStackRepo(repoRoot: string): boolean {
 }
 
 function failedConfig(path: string, field: string, why: string): QsmError {
-  return new QsmError("failed", `${path}: ${field} ${why}`);
+  return new QsmError("failed", `${path}: ${field} ${why}`, {
+    next: `correct ${field} in ${path}, or run qsm-stack init again`,
+  });
 }
 
 function languagesOf(path: string, value: unknown): Language[] {

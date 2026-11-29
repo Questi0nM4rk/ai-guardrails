@@ -18,14 +18,20 @@ export class QsmError extends Error {
   }
 }
 
-/** The data of a thrown failure: the next step a QsmError named, or nothing. */
+/** The data of a thrown failure: the next step, or nothing for a usage error, whose next step is
+ * the help runCli prints. */
 export type Thrown = { readonly next: string } | undefined;
+
+/** The next step of a throw nobody planned for: it is a defect of the tool, not of the call. */
+const DEFECT = "this is a defect of the tool: report it with the command that caused it";
 
 /** A throw as an outcome: a QsmError keeps its code and its next step, a UsageError is usage, any
  * other throw is failed. */
 export function fromThrown(e: unknown): Outcome<Thrown> {
   if (e instanceof QsmError) {
-    return fail(e.code, e.message, e.next === undefined ? undefined : { next: e.next });
+    return fail(e.code, e.message, e.code === "usage" ? undefined : { next: e.next ?? DEFECT });
   }
-  return fail(e instanceof UsageError ? "usage" : "failed", messageOf(e));
+  return e instanceof UsageError
+    ? fail("usage", messageOf(e))
+    : fail("failed", messageOf(e), { next: DEFECT });
 }

@@ -36,7 +36,9 @@ export function required<T>(value: T | undefined, name: string): T {
 export function requireRepo(target: string): string {
   const root = findRepoRoot(target);
   if (root === null) {
-    throw new QsmError("missing", `${target} is not inside a git repository`);
+    throw new QsmError("missing", `${target} is not inside a git repository`, {
+      next: "run it inside a repository, or run git init first",
+    });
   }
   return root;
 }

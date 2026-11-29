@@ -10,7 +10,7 @@ import {
   runCli,
   stringList,
 } from "../lib/cli-base.ts";
-import { fail, ok } from "../lib/outcome.ts";
+import { fail, type Outcome, ok } from "../lib/outcome.ts";
 import { QsmError } from "../lib/qsm-error.ts";
 import { parseManifest } from "../lib/qsm-manifest.ts";
 import manifestJson from "../qsm.json" with { type: "json" };
@@ -57,6 +57,24 @@ function printVerdicts(verdicts: readonly Verdict[], changedCount: number): void
 const summaries = (verdicts: readonly Verdict[]): string =>
   verdicts.map((v) => v.summary).join("; ");
 
+/** What a run's verdicts come to as an outcome: worse over missing over blocked over ok. */
+function judged(verdicts: readonly Verdict[], hasReference: boolean, data: object): Outcome {
+  const { failed, blocked } = judge(verdicts, hasReference, "commit");
+  const worse = failed.filter((v) => v.kind === "measured");
+  if (worse.length > 0) {
+    const next = "fix the findings named above, stage the fix, and run qsm-stack check again";
+    return fail("worse", summaries(worse), { ...data, next });
+  }
+  if (failed.length > 0) {
+    // a missing config is init's to write, a missing binary is the person's to install
+    const next = failed.some((v) => v.kind === "missing-binary") ? RUN_DOCTOR : RUN_INIT;
+    return fail("missing", summaries(failed), { ...data, next });
+  }
+  return blocked.length > 0
+    ? fail("blocked", summaries(blocked), { ...data, next: RUN_AGAIN })
+    : ok(data);
+}
+
 const check: Handler = async (call) => {
   const at = optOneOf(call, "at", HOOK_POINTS) ?? "pre-commit";
   const root = requireRepo(dirOf(call));
@@ -94,18 +112,7 @@ const check: Handler = async (call) => {
     verdicts,
     warnings,
   };
-  const { failed, blocked } = judge(verdicts, beforeRef !== null, "commit");
-  const worse = failed.filter((v) => v.kind === "measured");
-  if (worse.length > 0) {
-    const next = "fix the findings named above, stage the fix, and run qsm-stack check again";
-    return fail("worse", summaries(worse), { ...data, next });
-  }
-  if (failed.length > 0) {
-    return fail("missing", summaries(failed), { ...data, next: RUN_DOCTOR });
-  }
-  return blocked.length > 0
-    ? fail("blocked", summaries(blocked), { ...data, next: RUN_AGAIN })
-    : ok(data);
+  return judged(verdicts, beforeRef !== null, data);
 };
 
 function describeCheckRow(row: DoctorRow): string {

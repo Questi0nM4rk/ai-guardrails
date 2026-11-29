@@ -6,6 +6,7 @@
 
 import { spawnSync } from "node:child_process";
 import { QsmError } from "../../lib/qsm-error.ts";
+import { ownerEnv } from "../../lib/reap.ts";
 import { timedOut } from "./process.ts";
 import { POINTS } from "./registry.ts";
 
@@ -65,7 +66,7 @@ export function git(
     timeout: timeoutMs,
     killSignal: "SIGKILL",
     ...(options.input === undefined ? {} : { input: options.input }),
-    ...(options.env === undefined ? {} : { env: options.env }),
+    env: { ...(options.env ?? process.env), ...ownerEnv("qsm-stack") },
   });
   if (timedOut(result)) {
     throw new QsmError(

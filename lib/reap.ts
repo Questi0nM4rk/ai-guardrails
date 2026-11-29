@@ -75,7 +75,7 @@ export function processes(): Proc[] {
 /** The environment entries that mark a child of this process as `tool`'s. The mark is a chain:
  * this run's entry is added after the marks this process carries, so a test run still finds what
  * the code under it started, and each tool still finds its own. */
-function ownerEnv(tool: string): Record<string, string> {
+export function ownerEnv(tool: string): Record<string, string> {
   const outer = process.env[OWNER_VAR];
   const entry = `${tool}:${process.pid}`;
   return { [OWNER_VAR]: outer === undefined || outer === "" ? entry : `${outer} ${entry}` };
@@ -131,7 +131,13 @@ function reapNamed(tool: string, find: () => readonly Proc[], why: string): void
   const killed = new Set<number>();
   for (let left = find(); left.length > 0; left = find()) {
     if (Date.now() > deadline) {
-      throw new QsmError("failed", `${tool}: ${left.map((p) => p.pid).join(" ")} outlived SIGKILL`);
+      throw new QsmError(
+        "failed",
+        `${tool}: ${left.map((p) => p.pid).join(" ")} outlived SIGKILL`,
+        {
+          next: "end these processes by hand, then run the command again",
+        },
+      );
     }
     for (const p of left.filter((l) => !killed.has(l.pid))) {
       try {
@@ -139,7 +145,10 @@ function reapNamed(tool: string, find: () => readonly Proc[], why: string): void
         console.error(`${tool}: killed ${p.pid} ${p.cmd}, ${why}`);
       } catch (cause) {
         if (!(cause instanceof Error && "code" in cause && cause.code === "ESRCH")) {
-          throw new QsmError("failed", `${tool}: cannot kill ${p.pid} ${p.cmd}`, { cause });
+          throw new QsmError("failed", `${tool}: cannot kill ${p.pid} ${p.cmd}`, {
+            cause,
+            next: `end process ${p.pid} by hand, then run the command again`,
+          });
         }
       }
       killed.add(p.pid);
