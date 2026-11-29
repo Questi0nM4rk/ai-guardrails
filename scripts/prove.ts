@@ -167,7 +167,8 @@ const commit = run([
 ]);
 hold(
   "the commit passes the pre-commit hook",
-  commit.exit === 0,
+  // git also exits 0 when it ignored the hook, so the hook's own line is what proves it ran
+  commit.exit === 0 && commit.stderr.includes("[pre-commit] checks"),
   commit,
   lineWith(commit.stderr, "[pre-commit] checks"),
 );

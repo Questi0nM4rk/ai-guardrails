@@ -191,15 +191,43 @@ export function inOwnTemp<T>(fn: () => Promise<T> | T): Promise<T> {
   });
 }
 
+// The scratch directories this run still holds. A signal ends the run through `exit`, and the
+// exit removes them, because a `finally` does not run when the process is told to end.
+const held = new Set<string>();
+let watching = false;
+
+function removeHeldOnExit(): void {
+  if (watching) {
+    return;
+  }
+  watching = true;
+  process.on("exit", () => {
+    for (const dir of held) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  for (const [signal, code] of [
+    ["SIGTERM", 143],
+    ["SIGINT", 130],
+  ] as const) {
+    process.on(signal, () => {
+      process.exit(code);
+    });
+  }
+}
+
 export async function withScratchDir<T>(
   prefix: string,
   fn: (dir: string) => Promise<T> | T,
 ): Promise<T> {
+  removeHeldOnExit();
   const dir = mkdtempSync(join(tmpdir(), `${prefix}${process.pid}-`));
+  held.add(dir);
   try {
     return await fn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    held.delete(dir);
   }
 }
 

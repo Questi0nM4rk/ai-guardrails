@@ -1,7 +1,7 @@
 // Per-project git hooks: wiring `qsm-stack hook <name>` into pre-commit and pre-push. An existing
 // hook is added to inside a marked block, never replaced.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { git } from "./gitref.ts";
 import { HOOK_POINTS, type HookPoint } from "./registry.ts";
@@ -147,7 +147,9 @@ export function installHooks(
     if (!existsSync(backup)) {
       writeFileSync(backup, body);
     }
-    writeFileSync(path, body.replace(/\n*$/, "") + gateBlock(name), { mode: 0o755 });
+    writeFileSync(path, body.replace(/\n*$/, "") + gateBlock(name));
+    // git ignores a hook that is not executable, and then the gate never runs
+    chmodSync(path, 0o755);
     return { hook: name, kind: "appended", path, backup };
   });
 }

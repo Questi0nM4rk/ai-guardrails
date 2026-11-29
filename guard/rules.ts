@@ -35,9 +35,11 @@ async function allowAssignment(event: HookEvent): Promise<Decision> {
   }
   const ast = await parse(command);
   const assigned = findAssignments(ast).some((assignment) => assignment.name?.value === ALLOW);
-  const asWord = findCalls(ast).some((call) =>
-    call.args.some((word) => wordToLit(word)?.startsWith(`${ALLOW}=`) === true),
-  );
+  // only `env` takes NAME=value words as variables; to any other command they are plain text
+  const asWord = findCalls(ast).some((call) => {
+    const [name, ...words] = call.args.map((word) => wordToLit(word));
+    return name === "env" && words.some((word) => word?.startsWith(`${ALLOW}=`) === true);
+  });
   return assigned || asWord ? deny(NOT_AN_AGENTS, LABEL) : null;
 }
 
@@ -58,6 +60,8 @@ const keepTheHooks = createModule(
       .deny(`git -c core.hooksPath ${SKIPS}`, LABEL),
     cmd("git", "config")
       .argMatches(/^core\.hookspath$/i)
+      // reading the setting changes nothing
+      .withoutFlag("--get", "--get-all", "--get-regexp", "--list", "-l")
       .deny(`git config core.hooksPath ${SKIPS}`, LABEL),
     custom("qsm-stack-allow", allowAssignment),
   ],

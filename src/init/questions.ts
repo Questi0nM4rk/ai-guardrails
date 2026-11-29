@@ -226,7 +226,8 @@ function hookQuestions(repo: RepoFacts, choices: Choices): Question[] {
       {
         id: "append",
         label: "Add to it",
-        reason: "one marked block calling qsm-stack is added at its end; a backup is kept",
+        reason:
+          "one marked block calling qsm-stack is added at its end and the hook is made executable; a backup is kept",
       },
       { id: "leave", label: "Leave it", reason: "the hook is not touched and no gate runs there" },
     ],

@@ -36,11 +36,11 @@ async function stop(sessionId: string, root: string): Promise<Outcome> {
     return { ...ok({ root, start, verdicts }), warnings };
   }
   const worse = failed.flatMap((verdict) => [verdict.summary, ...(verdict.lines ?? [])]);
-  if (holds(sessionId, root) >= MAX_HOLDS) {
+  if (holds(sessionId) >= MAX_HOLDS) {
     const stands = `the stop was held ${MAX_HOLDS} times and the regression stands: ${worse.join("; ")}`;
     return { ...ok({ root, start, verdicts }), warnings: [...warnings, stands] };
   }
-  const held = recordHold(sessionId, root);
+  const held = recordHold(sessionId);
   const message = [
     `the staged tree is worse than where this session started (hold ${held} of ${MAX_HOLDS}):`,
     ...worse,
