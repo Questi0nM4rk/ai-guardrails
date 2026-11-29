@@ -1,0 +1,84 @@
+{
+  "name": "qsm-stack",
+  "qsm": {
+    "bin": { "qsm-stack": "src/cli.ts" },
+    "commands": {
+      "qsm-stack check": {
+        "description": "Compare what is staged against a reference commit through every selected checker (exit 3 = worse, 4 = a checker is missing)",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "repository path (defaults to cwd)"
+          },
+          {
+            "name": "path",
+            "type": "string",
+            "positional": true,
+            "repeatable": true,
+            "description": "a file or directory, relative to the repository, for the checkers that score the given set (defaults to the whole repository)"
+          },
+          {
+            "name": "against",
+            "type": "string",
+            "description": "reference commit (defaults to HEAD)"
+          },
+          {
+            "name": "at",
+            "type": "string",
+            "choices": ["pre-commit", "pre-push"],
+            "description": "enforcement point (defaults to pre-commit)"
+          },
+          {
+            "name": "allFindings",
+            "type": "boolean",
+            "description": "report every current finding, not only the newly occurring ones"
+          }
+        ]
+      },
+      "qsm-stack doctor": {
+        "description": "Report which checker binaries are present, with the install line of each missing one (exit 4 = missing)",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "repository path (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack hook": {
+        "description": "Run the gates this repository selected for a git hook point (what the installed hooks call)",
+        "args": [
+          {
+            "name": "name",
+            "type": "string",
+            "positional": true,
+            "required": true,
+            "choices": ["pre-commit", "pre-push"],
+            "description": "the enforcement point to run"
+          },
+          {
+            "name": "remote",
+            "type": "string",
+            "positional": true,
+            "description": "the remote a pre-push hook pushes to (git's first argument to the hook)"
+          }
+        ]
+      },
+      "qsm-stack suppressions": {
+        "description": "List the comments that silence a checker in the given files, one per line (what the suppressions checker runs)",
+        "args": [
+          {
+            "name": "file",
+            "type": "string",
+            "positional": true,
+            "repeatable": true,
+            "description": "a file to scan"
+          }
+        ]
+      }
+    }
+  }
+}

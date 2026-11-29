@@ -1,220 +1,196 @@
-import { Command, Option } from "@commander-js/extra-typings";
-import { runAllow } from "@/commands/allow";
-import { runCheck } from "@/commands/check";
-import { runSuppressComments } from "@/commands/check-suppress-comments";
-import { getCompletionScript } from "@/commands/completion";
-import { runFormatStage } from "@/commands/format-stage";
-import { runGenerate } from "@/commands/generate";
-import { runInit } from "@/commands/init";
-import { runInstall } from "@/commands/install";
-import { runQuery } from "@/commands/query";
-import { runReport } from "@/commands/report";
-import { runSnapshot } from "@/commands/snapshot";
-import { runStatus } from "@/commands/status";
-import { GuardrailsError } from "@/utils/errors";
-import pkg from "../package.json";
+#!/usr/bin/env bun
 
-const program = new Command()
-  .name("ai-guardrails")
-  .description("Pedantic code quality enforcement for AI-maintained repositories")
-  .version(pkg.version);
+// qsm-stack: the checks of one repository against its reference tree, behind one binary.
 
-// ---------------------------------------------------------------------------
-// Global options (inherited by subcommands via .optsWithGlobals())
-// ---------------------------------------------------------------------------
-program
-  .option("--project-dir <dir>", "Override working directory", process.cwd())
-  .option("--quiet", "Suppress info/success output")
-  .option("--no-color", "Disable ANSI color output");
+import {
+  flagArg,
+  type Handler,
+  optionalString,
+  readStdin,
+  runCli,
+  stringList,
+} from "../lib/cli-base.ts";
+import { fail, ok } from "../lib/outcome.ts";
+import { QsmError } from "../lib/qsm-error.ts";
+import { parseManifest } from "../lib/qsm-manifest.ts";
+import manifestJson from "../qsm.json" with { type: "json" };
+import { dirOf, err, optOneOf, required, requireRepo } from "./call.ts";
+import {
+  compareTrees,
+  type DoctorRow,
+  doctorRows,
+  headline,
+  printRunLines,
+  type Verdict,
+} from "./engine/compare.ts";
+import { isStackRepo, languageEnabled, readGatesConfig } from "./engine/config.ts";
+import { type GateOutcome, gatesCode, judge, runGates } from "./engine/gate-runner.ts";
+import { resolveRef } from "./engine/gitref.ts";
+import { HOOK_POINTS, type HookPoint, REGISTRY } from "./engine/registry.ts";
+import { semgrepLogin, semgrepLoginWarning } from "./engine/semgrep-login.ts";
+import { suppressionReport } from "./engine/suppressions.ts";
+import { slowCheckers } from "./engine/timings.ts";
 
-function getProjectDir(): string {
-  const projectDir: unknown = program.getOptionValue("projectDir");
-  return typeof projectDir === "string" ? projectDir : process.cwd();
+const manifest = parseManifest(manifestJson, "qsm-stack/qsm.json");
+
+const RUN_INIT = "run qsm-stack init in this repository";
+const RUN_DOCTOR = "run qsm-stack doctor and install what it names";
+const RUN_AGAIN = "run it again: a checker that was not measured proves nothing";
+
+function printVerdicts(verdicts: readonly Verdict[], changedCount: number): void {
+  if (verdicts.length === 0) {
+    err(
+      changedCount === 0
+        ? "[qsm-stack] nothing differs between the two sides: no checker ran"
+        : `[qsm-stack] ${changedCount} changed file(s), none of a type a selected checker covers: no checker ran`,
+    );
+    return;
+  }
+  for (const one of verdicts) {
+    err(`  ${headline(one)}`);
+    for (const line of one.lines ?? []) {
+      err(`    ${line}`);
+    }
+  }
 }
 
-// ---------------------------------------------------------------------------
-// install
-// ---------------------------------------------------------------------------
-program
-  .command("install")
-  .description("One-time machine setup")
-  .option("--upgrade", "Overwrite existing machine config")
-  .action(async (opts) => {
-    await runInstall(getProjectDir(), { ...opts });
-  });
+const summaries = (verdicts: readonly Verdict[]): string =>
+  verdicts.map((v) => v.summary).join("; ");
 
-// ---------------------------------------------------------------------------
-// init
-// ---------------------------------------------------------------------------
-program
-  .command("init")
-  .description("Per-project setup")
-  .option("--profile <profile>", "Profile: strict | standard | minimal")
-  .option("--force", "Overwrite existing managed files")
-  .option("--upgrade", "Refresh all generated files, preserve config.toml")
-  .option("--yes", "Accept all defaults (non-interactive)")
-  .option("--no-hooks", "Skip lefthook install")
-  .option("--no-ci", "Skip CI workflow generation")
-  .option("--no-agent-rules", "Skip AGENTS.md and IDE rule files")
-  .option("--no-baseline", "Skip baseline snapshot")
-  .option("--no-editorconfig", "Skip .editorconfig generation")
-  .option("--no-markdownlint", "Skip .markdownlint.jsonc generation")
-  .option("--no-codespell", "Skip .codespellrc generation")
-  .option("--no-ruff", "Skip ruff.toml generation")
-  .option("--no-golangci", "Skip .golangci.yml generation")
-  .option("--no-biome", "Skip biome.jsonc generation")
-  .option("--no-agent-hooks", "Skip .claude/settings.json generation")
-  .option("--no-branch-protection", "Skip GitHub branch protection setup")
-  .option("--no-protected-patterns", "Skip GitHub branch pattern ruleset creation")
-  .option("--no-reviewer", "Skip CodeRabbit AI reviewer configuration")
-  .option("--no-pr-template", "Skip .github/pull_request_template.md creation")
-  .option("--no-vscode", "Skip VS Code on-save configuration")
-  .option("--no-helix", "Skip Helix LSP on-save configuration")
-  .option("--no-nvim", "Skip Neovim conform.nvim config generation")
-  .option("--no-zed", "Skip Zed on-save configuration")
-  .option("--interactive", "Prompt for each optional step")
-  .option(
-    "--min-version <version>",
-    "Pin a specific min_version (defaults to installed version)"
-  )
-  .addOption(
-    new Option("--config-strategy <strategy>", "How to handle existing lang configs")
-      .choices(["merge", "replace", "skip"])
-      .default("merge")
-  )
-  .action(async (opts) => {
-    await runInit(getProjectDir(), { ...opts });
-  });
+const check: Handler = async (call) => {
+  const at = optOneOf(call, "at", HOOK_POINTS) ?? "pre-commit";
+  const root = requireRepo(dirOf(call));
+  if (!isStackRepo(root)) {
+    throw new QsmError("missing", `qsm-stack is not set up in ${root}`, { next: RUN_INIT });
+  }
+  const config = readGatesConfig(root);
+  const named = optionalString(call, "against");
+  const against = named ?? "HEAD";
+  const beforeRef = resolveRef(root, against);
+  if (beforeRef === null && named !== undefined) {
+    throw new QsmError("usage", `unknown commit '${against}'`);
+  }
+  const { changed, sets, verdicts, store, warnings } = await compareTrees(
+    root,
+    beforeRef,
+    { kind: "index" },
+    {
+      at,
+      languages: config.languages,
+      allFindings: flagArg(call, "allFindings"),
+      given: stringList(call, "path"),
+    },
+  );
+  if (beforeRef === null) {
+    err("[qsm-stack] no previous commit: the tree is new. Starting point:");
+  }
+  printRunLines(sets, warnings, store);
+  printVerdicts(verdicts, changed.length);
+  const data = {
+    reference: { against, resolved: beforeRef },
+    changed: changed.length,
+    sets,
+    store,
+    verdicts,
+    warnings,
+  };
+  const { failed, blocked } = judge(verdicts, beforeRef !== null, "commit");
+  const worse = failed.filter((v) => v.kind === "measured");
+  if (worse.length > 0) {
+    const next = "fix the findings named above, stage the fix, and run qsm-stack check again";
+    return fail("worse", summaries(worse), { ...data, next });
+  }
+  if (failed.length > 0) {
+    return fail("missing", summaries(failed), { ...data, next: RUN_DOCTOR });
+  }
+  return blocked.length > 0
+    ? fail("blocked", summaries(blocked), { ...data, next: RUN_AGAIN })
+    : ok(data);
+};
 
-// ---------------------------------------------------------------------------
-// generate
-// ---------------------------------------------------------------------------
-program
-  .command("generate")
-  .description("Regenerate all managed config files")
-  .option("--check", "Verify files are up-to-date (CI mode)")
-  .action(async (opts) => {
-    await runGenerate(getProjectDir(), { ...opts });
-  });
+function describeCheckRow(row: DoctorRow): string {
+  if (row.timedOut) {
+    return `UNKNOWN  ${row.check} (${row.binary}): not measured, '${row.binary} --version' timed out`;
+  }
+  return row.present
+    ? `ok       ${row.check} (${row.binary})`
+    : `MISSING  ${row.check} (${row.binary}), install: ${row.install}`;
+}
 
-// ---------------------------------------------------------------------------
-// check
-// ---------------------------------------------------------------------------
-program
-  .command("check")
-  .description("Hold-the-line enforcement: fail if new issues found")
-  .option("--baseline <path>", "Custom baseline path")
-  .option("--format <format>", "Output format: text | sarif", "text")
-  .option("--strict", "Ignore baseline — all issues are new")
-  .action(async (opts) => {
-    await runCheck(getProjectDir(), { ...opts });
-  });
+const doctor: Handler = async (call) => {
+  const root = requireRepo(dirOf(call));
+  const config = readGatesConfig(root);
+  const specs = REGISTRY.filter((spec) => languageEnabled(spec.language, config.languages));
+  const rows = await doctorRows(root, specs);
+  const text = rows.map(describeCheckRow).join("\n");
+  const warnings: string[] = [];
+  // an absent semgrep is its MISSING row above, never a login question
+  const semgrep = rows.some((row) => row.binary === "semgrep" && row.present);
+  const login = semgrep ? semgrepLoginWarning(await semgrepLogin()) : null;
+  if (login !== null) {
+    warnings.push(login);
+  }
+  warnings.push(...slowCheckers(root));
+  const absent = rows.filter((row) => !row.present && !row.timedOut);
+  if (absent.length > 0) {
+    const next = `install: ${[...new Set(absent.map((row) => row.install))].join("; ")}`;
+    return { ...fail("missing", text, { checks: rows, next }), warnings };
+  }
+  // a probe that only ran out of time proves nothing absent: the run is blocked until a retry
+  return rows.some((row) => row.timedOut)
+    ? { ...fail("blocked", text, { checks: rows, next: RUN_AGAIN }), warnings }
+    : { ...ok({ checks: rows }, text), warnings };
+};
 
-// ---------------------------------------------------------------------------
-// snapshot
-// ---------------------------------------------------------------------------
-program
-  .command("snapshot")
-  .description("Capture current lint state as baseline")
-  .option("--baseline <path>", "Custom output path")
-  .action(async (opts) => {
-    await runSnapshot(getProjectDir(), { ...opts });
-  });
-
-// ---------------------------------------------------------------------------
-// status
-// ---------------------------------------------------------------------------
-program
-  .command("status")
-  .description("Project health dashboard")
-  .action(async () => {
-    await runStatus(getProjectDir(), {});
-  });
-
-// ---------------------------------------------------------------------------
-// report
-// ---------------------------------------------------------------------------
-program
-  .command("report")
-  .description("Show recent check runs and hook decisions from the audit log")
-  .option("--last <n>", "Number of records to show", (v) => Number.parseInt(v, 10), 10)
-  .addOption(
-    new Option("--kind <kind>", "Show only one kind of record").choices([
-      "hook",
-      "check",
-    ])
-  )
-  .action(async (opts) => {
-    await runReport(getProjectDir(), { last: opts.last, kind: opts.kind });
-  });
-
-// ---------------------------------------------------------------------------
-// format-stage (lefthook PreCommit helper)
-// ---------------------------------------------------------------------------
-program
-  .command("format-stage")
-  .description("Run language-specific formatters on staged files (lefthook helper)")
-  .action(async () => {
-    await runFormatStage();
-  });
-
-// ---------------------------------------------------------------------------
-// check-suppress-comments (lefthook PreCommit helper)
-// ---------------------------------------------------------------------------
-program
-  .command("check-suppress-comments")
-  .description(
-    "Scan files for unjustified linter-suppression comments (lefthook helper)"
-  )
-  .argument("<files...>", "Files to scan")
-  .action(async (files: string[]) => {
-    await runSuppressComments(files);
-  });
-
-// ---------------------------------------------------------------------------
-// allow
-// ---------------------------------------------------------------------------
-program
-  .command("allow")
-  .description("Add an inline allow rule to .ai-guardrails/config.toml")
-  .argument("<rule>", "Rule in linter/RULE_CODE format (e.g. biome/noConsole)")
-  .argument("<glob>", "File glob to apply the rule to (e.g. src/**/*.ts)")
-  .argument("<reason>", "Human-readable reason for allowing the rule")
-  .action(async (rule, glob, reason) => {
-    await runAllow(getProjectDir(), rule, glob, reason);
-  });
-
-// ---------------------------------------------------------------------------
-// query
-// ---------------------------------------------------------------------------
-program
-  .command("query")
-  .description("Show all files where a rule is allowed (config + inline comments)")
-  .argument("<rule>", "Rule in linter/RULE_CODE format (e.g. biome/noConsole)")
-  .action(async (rule) => {
-    await runQuery(getProjectDir(), rule);
-  });
-
-// ---------------------------------------------------------------------------
-// completion
-// ---------------------------------------------------------------------------
-program
-  .command("completion")
-  .description("Generate shell completion script")
-  .argument("<shell>", "Shell: bash | zsh | fish")
-  .action((shell) => {
-    try {
-      process.stdout.write(getCompletionScript(shell));
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      process.stderr.write(`${msg}\n`);
-      process.exit(1);
+function reportGateOutcomes(name: HookPoint, outcomes: readonly GateOutcome[]): void {
+  for (const outcome of outcomes) {
+    if (outcome.status === "pass") {
+      err(`[${name}] ${outcome.gate}: ${outcome.note ?? "ok"}`);
+    } else if (outcome.status === "skipped") {
+      err(`[${name}] ${outcome.gate}: skipped, ${outcome.reason}`);
+    } else {
+      err(`\n[${name}] BLOCKED by ${outcome.gate}: ${outcome.reason}`);
+      for (const line of outcome.remedy) {
+        err(`  ${line}`);
+      }
     }
-  });
+  }
+}
 
-program.parseAsync(process.argv).catch((err: unknown) => {
-  const msg = err instanceof Error ? err.message : String(err);
-  const code = err instanceof GuardrailsError ? `${err.code}: ` : "";
-  process.stderr.write(`Fatal: ${code}${msg}\n`);
-  process.exit(2);
-});
+/** What the person does after a gate said no: a measured regression has one more way out, theirs. */
+function nextAfter(name: HookPoint, outcomes: readonly GateOutcome[]): string {
+  const verb = name === "pre-push" ? "push" : "commit";
+  const measured = outcomes.some((o) => o.status === "failed" && o.regression === true);
+  return measured
+    ? `fix the cause and ${verb} again; for what nothing can fix, the person types: ! QSM_STACK_ALLOW="<why>" git ${verb} ...`
+    : `fix what the gate names and ${verb} again`;
+}
+
+const hook: Handler = async (call) => {
+  const name = required(optOneOf(call, "name", HOOK_POINTS), "name");
+  const root = requireRepo(".");
+  if (!isStackRepo(root)) {
+    return ok({ hook: name, root, outcomes: [] });
+  }
+  const config = readGatesConfig(root);
+  const outcomes = await runGates(root, name, config.hooks[name], {
+    // git's pre-push payload, read once and handed to every gate that wants it
+    pushLines: name === "pre-push" ? await readStdin() : undefined,
+    remote: optionalString(call, "remote"),
+    allow: process.env["QSM_STACK_ALLOW"]?.trim(),
+  });
+  reportGateOutcomes(name, outcomes);
+  const code = gatesCode(outcomes);
+  if (code === "ok") {
+    return ok({ hook: name, root, outcomes });
+  }
+  const deciding = outcomes.filter((outcome) => outcome.status === code);
+  const message = deciding.map((outcome) => outcome.gate).join(", ");
+  return fail(code, message, { hook: name, root, outcomes, next: nextAfter(name, outcomes) });
+};
+
+const suppressions: Handler = (call) => ok(undefined, suppressionReport(stringList(call, "file")));
+
+if (import.meta.main) {
+  process.exit(await runCli(manifest, "qsm-stack", { check, doctor, hook, suppressions }));
+}

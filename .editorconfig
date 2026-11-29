@@ -1,20 +1,17 @@
-# ai-guardrails:sha256=285e2b9659f1911260d0071a2c812420eb87a0cbc1b44cd1c58bc37e6d88b5e1
-root = true
+# qsm-stack profile: strict. Seeded by `qsm-stack init`; the repo owns this
+# file. One source of formatting and style for .cs, read by
+# `dotnet format`. The style-severity line is the
+# no-warnings floor: without it `dotnet format` does not report IDE style
+# rules at all. Only [*.cs] is touched; repo-wide editor settings stay the
+# project's. A rule worth suppressing at a call site was the wrong rule to
+# enable: turn it off here with the reason, never with a pragma in the code.
+root = false
 
-[*]
-charset = utf-8
-end_of_line = lf
-insert_final_newline = true
-trim_trailing_whitespace = true
+[*.cs]
 indent_style = space
 indent_size = 4
-max_line_length = 88
-
-[*.{ts,js,tsx,jsx,json,yaml,yml,toml,md}]
-indent_size = 2
-
-[Makefile]
-indent_style = tab
-
-[*.go]
-indent_style = tab
+end_of_line = lf
+charset = utf-8
+insert_final_newline = true
+max_line_length = 100
+dotnet_analyzer_diagnostic.category-Style.severity = error

@@ -1,0 +1,3 @@
+# The preload points TMPDIR at one directory per run and fails the run on anything left in it.
+[test]
+preload = ["./lib/fixtures/sandbox.ts"]
