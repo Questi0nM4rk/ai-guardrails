@@ -115,3 +115,14 @@ interface Kind {
 their files, and records the kinds in the gate selection. A checker that belongs to a kind is
 selected only where that kind is recorded. A new kind (a service, an SDK, a DLL) is one new entry
 and touches nothing else. TypeScript gets the same table with the one kind it has today, `cli`.
+
+## Kinds have a scope inside one module
+
+A Go module that is a library with one small command is the commonest shape, so both kinds live in
+one project and each judges its own part. The library is every package outside `cmd/`; a binary is
+one directory under `cmd/`. `go-api` and `go-imports` read only the library's packages. `go-imports`
+judges the direct imports of the library's own files, test files included, against the standard
+library and the allowed modules of the gate selection; a module is allowed whole. What an allowed
+module needs itself is not a finding. The kit under `cmd/<name>/internal/kit/` is outside the
+library, so it may import what the library may not, and Go's `internal` rule already keeps the
+library from importing it.

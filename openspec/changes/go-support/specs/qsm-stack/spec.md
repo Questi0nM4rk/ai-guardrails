@@ -110,10 +110,12 @@ into a project. The guard's rules protect qsm-stack's gates and SHALL be the sam
 ### Requirement: A project is one or more kinds, and a kind decides what is written and checked
 
 `init` SHALL ask what the project builds, as the question `kinds` of kind `many`. For Go the kinds
-are `cli` and `library`; a language MAY offer others. Each kind is one entry of one table: its
-label and reason, the files `init` writes for it, the contracts that apply to it, and the gates it
-adds. A `cli` gets `qsm.json`, the verb `doctor`, the kit and the contract checker. A `library`
-gets none of those and gets the gates of its exported surface. A project of both kinds gets both.
+are `cli` and `library`; a language MAY offer others. Each kind is one entry of one table: its label
+and reason, the files `init` writes for it, the contracts that apply to it, and the gates it adds. A
+`cli` gets `qsm.json`, the verb `doctor`, the kit and the contract checker. A `library` gets none of
+those and gets the gates of its exported surface. A project of both kinds gets both: in Go the
+library is every package outside `cmd/`, and each directory under `cmd/` is a binary. The library
+SHALL never import a package under `cmd/`.
 
 #### Scenario: A library gets no binary contract
 
@@ -128,9 +130,21 @@ gets none of those and gets the gates of its exported surface. A project of both
 
 #### Scenario: A library imports only what it is allowed to
 
-- **WHEN** a staged change makes a package of a `library` import a module that the gate selection
-  does not list as allowed
+- **WHEN** a staged change makes a package of a `library` import, in a source or a test file, a
+  module that the gate selection does not list as allowed
 - **THEN** `check` SHALL exit 3 and name the checker `go-imports`, the package and the import
+
+#### Scenario: A project of both kinds is checked on both halves
+
+- **WHEN** a Go module is recorded with the kinds `cli` and `library`
+- **THEN** every package outside `cmd/` SHALL be judged as the library (`go-api`, `go-imports`),
+  and each binary under `cmd/` SHALL be judged by the contract checker
+
+#### Scenario: A module the allowed one needs is not a finding
+
+- **WHEN** an allowed module itself requires another module
+- **THEN** `go-imports` SHALL report no finding for it: it judges what the library's own files
+  import directly, and a module is allowed as a whole, with every package in it
 
 ### Requirement: The Go kit stays out of a library's dependencies
 
