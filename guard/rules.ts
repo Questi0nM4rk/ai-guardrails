@@ -35,11 +35,12 @@ async function allowAssignment(event: HookEvent): Promise<Decision> {
   }
   const ast = await parse(command);
   const assigned = findAssignments(ast).some((assignment) => assignment.name?.value === ALLOW);
-  // only `env` takes NAME=value words as variables; to any other command they are plain text
-  const asWord = findCalls(ast).some((call) => {
-    const [name, ...words] = call.args.map((word) => wordToLit(word));
-    return name === "env" && words.some((word) => word?.startsWith(`${ALLOW}=`) === true);
-  });
+  // Any command may hand a NAME=value word on as a variable: env by any path, sudo, nice, xargs.
+  // So the word is refused wherever it stands; a command that only prints it is refused too,
+  // which is the cheaper mistake for a guard.
+  const asWord = findCalls(ast).some((call) =>
+    call.args.some((word) => wordToLit(word)?.startsWith(`${ALLOW}=`) === true),
+  );
   return assigned || asWord ? deny(NOT_AN_AGENTS, LABEL) : null;
 }
 
@@ -60,8 +61,7 @@ const keepTheHooks = createModule(
       .deny(`git -c core.hooksPath ${SKIPS}`, LABEL),
     cmd("git", "config")
       .argMatches(/^core\.hookspath$/i)
-      // reading the setting changes nothing
-      .withoutFlag("--get", "--get-all", "--get-regexp", "--list", "-l")
+      // a read is refused too: a flag that reads cannot be told from one placed beside a write
       .deny(`git config core.hooksPath ${SKIPS}`, LABEL),
     custom("qsm-stack-allow", allowAssignment),
   ],
