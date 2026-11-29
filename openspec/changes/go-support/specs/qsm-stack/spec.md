@@ -113,9 +113,7 @@ into a project. The guard's rules protect qsm-stack's gates and SHALL be the sam
 are `cli` and `library`; a language MAY offer others. Each kind is one entry of one table: its label
 and reason, the files `init` writes for it, the contracts that apply to it, and the gates it adds. A
 `cli` gets `qsm.json`, the verb `doctor`, the kit and the contract checker. A `library` gets none of
-those and gets the gates of its exported surface. A project of both kinds gets both: in Go the
-library is every package outside `cmd/`, and each directory under `cmd/` is a binary. The library
-SHALL never import a package under `cmd/`.
+those and gets the gates of its exported surface. A project of both kinds gets both.
 
 #### Scenario: A library gets no binary contract
 
@@ -133,6 +131,12 @@ SHALL never import a package under `cmd/`.
 - **WHEN** a staged change makes a package of a `library` import, in a source or a test file, a
   module that the gate selection does not list as allowed
 - **THEN** `check` SHALL exit 3 and name the checker `go-imports`, the package and the import
+
+### Requirement: In a Go module each kind judges its own part
+
+In a Go module the library SHALL be every package outside `cmd/`, and each directory under `cmd/`
+SHALL be one binary. `go-api` and `go-imports` judge the library only, and the contract checker
+judges each binary. The library SHALL never import a package under `cmd/`.
 
 #### Scenario: A project of both kinds is checked on both halves
 
