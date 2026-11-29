@@ -4,20 +4,25 @@
 // tools look alike. `frame` is a pure function of a view, which is what a capture compares.
 
 import { PassThrough, type Readable, type Writable } from "node:stream";
-import { isCancel, MultiSelectPrompt, SelectPrompt, updateSettings } from "@clack/core";
+import { isCancel, MultiSelectPrompt, SelectPrompt, TextPrompt } from "@clack/core";
 
 /** The palette: the SGR code of each role. A tool names a role, never a colour. */
 const PALETTE = {
   title: "1",
   accent: "36",
   good: "32",
+  warn: "33",
+  danger: "31",
   muted: "2",
 } as const;
 
-type Role = keyof typeof PALETTE;
+/** What a painted text is: `good` an approval, `warn` a thing to look at twice, `danger` a
+ * refusal, `accent` the thing in focus, `muted` what explains, `title` what is asked. */
+export type Role = keyof typeof PALETTE;
 
 /** The key map, shown under every question. clack maps the arrows, j and k, space, enter and
- * escape; `q` is added here, and `?` is this kit's help key. */
+ * escape. `q` cancels and `?` shows the help only where a list is shown: where text is typed they
+ * are letters, and only escape cancels. */
 const KEY_MAP = "↑/↓ or j/k move   space tick   enter confirm   esc or q cancel   ? help";
 const KEY_HELP = [
   "↑ or k, ↓ or j   move between the options",
@@ -26,8 +31,6 @@ const KEY_HELP = [
   "esc or q         cancel without an answer",
   "?                show or hide this help",
 ];
-
-updateSettings({ aliases: { q: "cancel" } });
 
 export interface TuiOption {
   readonly id: string;
@@ -58,7 +61,8 @@ export interface TuiView {
   readonly answer?: readonly string[];
 }
 
-function paint(text: string, role: Role, color: boolean): string {
+/** `text` in the colour of `role`, or as it is when `color` is false. */
+export function paint(text: string, role: Role, color: boolean): string {
   return color ? `\u001B[${PALETTE[role]}m${text}\u001B[0m` : text;
 }
 
@@ -128,7 +132,9 @@ export async function ask(question: TuiQuestion, io: TuiIo = {}): Promise<string
     io.onFrame?.(frame(view, false));
     return frame(view, true);
   };
+  const cancel = new AbortController();
   const streams = {
+    signal: cancel.signal,
     ...(io.input === undefined ? {} : { input: io.input }),
     ...(io.output === undefined ? {} : { output: io.output }),
   };
@@ -159,11 +165,42 @@ export async function ask(question: TuiQuestion, io: TuiIo = {}): Promise<string
             return draw(this.cursor, ticked);
           },
         });
+  let quit = false;
   prompt.on("key", (char) => {
     help = char === "?" ? !help : help;
+    if (char === "q") {
+      // a list takes no text, so the letter is free to mean cancel here, and only here
+      quit = true;
+      cancel.abort();
+    }
   });
   const value = await prompt.prompt();
-  return isCancel(value) || answer === undefined ? null : [...answer];
+  return quit || isCancel(value) || answer === undefined ? null : [...answer];
+}
+
+/** Asks for one line of text and returns it, or null when the person cancelled with escape.
+ * Every letter is text here, `q` and `?` included. */
+export async function askText(prompt: string, io: TuiIo = {}): Promise<string | null> {
+  const draw = (typed: string, done: boolean): string => {
+    const line = done
+      ? `✓ ${prompt}  ${typed}`
+      : `${prompt}\n\n› ${typed}\n\nenter confirm   esc cancel`;
+    io.onFrame?.(line);
+    return done
+      ? `${paint("✓", "good", true)} ${prompt}  ${paint(typed, "accent", true)}`
+      : `${paint(prompt, "title", true)}\n\n› ${typed}\n\n${paint("enter confirm   esc cancel", "muted", true)}`;
+  };
+  const text = new TextPrompt({
+    ...(io.input === undefined ? {} : { input: io.input }),
+    ...(io.output === undefined ? {} : { output: io.output }),
+    render() {
+      return this.state === "submit"
+        ? draw(typeof this.value === "string" ? this.value : "", true)
+        : draw(this.userInputWithCursor, false);
+    },
+  });
+  const value = await text.prompt();
+  return typeof value === "string" ? value : null;
 }
 
 /** One key per element: an arrow's escape sequence stays whole. */
@@ -179,19 +216,19 @@ export function keysOf(script: string): string[] {
 }
 
 /**
- * Asks one question with scripted keys and no terminal, for a capture: each key is fed only after
- * the one before it was handled, and `keys` loses the ones this question used. Returns null when
- * the keys run out before an answer, as a cancel does.
+ * Runs one prompt with scripted keys and no terminal: `run` gets the streams to hand its prompt,
+ * each key is fed only after the one before it was handled, and `keys` loses the ones the prompt
+ * used. When the keys run out before the prompt ends, it is ended as Ctrl-C would. This drives
+ * `ask`, `askText` and a tool's own clack `Prompt` alike.
  */
-export async function askScripted(
-  question: TuiQuestion,
+export async function withScriptedKeys<T>(
   keys: string[],
-  onFrame: (plain: string) => void,
-): Promise<string[] | null> {
+  run: (io: { readonly input: Readable; readonly output: Writable }) => Promise<T>,
+): Promise<T> {
   const input = new PassThrough();
   const output = new PassThrough().resume();
   let settled = false;
-  const pending = ask(question, { input, output, onFrame }).finally(() => {
+  const pending = run({ input, output }).finally(() => {
     settled = true;
   });
   for (let key = keys.shift(); key !== undefined; key = settled ? undefined : keys.shift()) {
@@ -200,13 +237,18 @@ export async function askScripted(
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
-    if (settled) {
-      break;
-    }
   }
   if (!settled) {
-    // no key is left to answer with: end the prompt as escape would
     input.write("\u0003");
   }
   return pending;
+}
+
+/** Asks one question with scripted keys, for a capture; null when the keys ran out or cancelled. */
+export function askScripted(
+  question: TuiQuestion,
+  keys: string[],
+  onFrame: (plain: string) => void,
+): Promise<string[] | null> {
+  return withScriptedKeys(keys, (io) => ask(question, { ...io, onFrame }));
 }

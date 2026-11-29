@@ -14,6 +14,7 @@
   "scripts": {
     "build": "bun scripts/generate-profiles-data.ts && bun scripts/generate-rules-data.ts && bun scripts/generate-kit-data.ts && bun build src/cli.ts --compile --outfile dist/qsm-stack",
     "build:guard": "bun node_modules/@questi0nm4rk/hook-kit/src/build/cli.ts build guard/rules.ts --out dist/qsm-stack-guard --adapter cc-tools --security strict-deny",
+    "prove": "bun scripts/prove.ts",
     "test": "bun test",
     "lint": "oxlint --deny-warnings && oxfmt --check lib src scripts",
     "lint:fix": "oxlint --fix && oxfmt lib src scripts",

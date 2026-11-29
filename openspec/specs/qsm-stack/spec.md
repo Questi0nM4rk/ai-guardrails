@@ -177,14 +177,22 @@ has a cause.
 
 ### Requirement: Contract 10, one TUI look across every tool
 
-Every TUI of a tool SHALL be built on the one TUI kit `init` injects, the file `lib/tui.ts`, on the
-library `@clack/core` at exactly `1.6.0`. The kit holds the palette as named roles (`title`,
-`accent`, `good`, `muted`), never a colour a tool picks itself; the key map (`↑`/`↓` or `j`/`k`
-move, space ticks, enter confirms, escape or `q` cancels, `?` shows the help); and the one way to
-show a question: the prompt, each option with its reason under it, the recommended option marked,
-the key map under them. Two painted bodies SHALL never touch: a badge keeps a gap from the label it
-follows. With `--frames` a TUI SHALL read its keys from stdin and print each frame as plain text,
-so a frame can be captured and compared.
+Every TUI of a tool SHALL be built on the one TUI kit `init` injects, on the library `@clack/core`
+at exactly `1.6.0`. The kit is named by what it exports, wherever a tool keeps the file: the
+palette as the named roles `title`, `accent`, `good`, `warn`, `danger` and `muted`, used through
+`paint`, never a colour a tool picks itself; the key map (`↑`/`↓` or `j`/`k` move, space ticks,
+enter confirms, escape cancels, and where a list is shown `q` cancels and `?` shows the help); the
+one way to show a question, `ask`: the prompt, each option with its reason under it, the
+recommended option marked, the key map under them; `askText` for one line of text, where every
+letter is text; and `withScriptedKeys`, which feeds any prompt its keys without a terminal. Two
+painted bodies SHALL never touch: a badge keeps a gap from the label it follows. With `--frames` a
+TUI SHALL read its keys from stdin and print each frame as plain text, so a frame can be captured
+and compared.
+
+#### Scenario: A letter is text where text is typed
+
+- **WHEN** a text prompt of the kit receives the keys `q`, `u`, `e`, `r`, `y`, enter
+- **THEN** it SHALL answer `query` and SHALL not cancel
 
 #### Scenario: A frame is captured
 

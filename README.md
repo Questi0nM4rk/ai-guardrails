@@ -23,18 +23,29 @@ result in a store, so a tree is scored once. The contracts a tool must keep are 
 
 ```bash
 bun install
-bun run build        # writes dist/qsm-stack
+bun run build          # writes dist/qsm-stack
+bun run build:guard    # writes dist/qsm-stack-guard, built by hook-kit from guard/rules.ts
 ```
 
-Put `dist/qsm-stack` on `PATH`: the `suppressions` checker and the git hooks call it by name.
+Put `dist/qsm-stack` on `PATH`: the `suppressions` checker, the git hooks and the guard's session
+rules call it by name. `bun run prove` runs the whole flow below in a temp directory and prints the
+line that decides each step.
 
 ## Use
 
 ```bash
-qsm-stack doctor                  # which checker binaries are missing, with the install line of each
-qsm-stack check                   # the staged content against HEAD
-qsm-stack check --against main    # the staged content against another commit
+qsm-stack init                       # ask every setup question in the terminal, then apply
+qsm-stack init questions --json      # the same questions for an agent: options, reasons, the recommended one
+qsm-stack init apply --answers a.json  # carry the answers out; a missing answer is exit 2, never a default
+qsm-stack doctor                     # which checker binaries are missing, with the install line of each
+qsm-stack check                      # the staged content against HEAD
+qsm-stack check --against main       # the staged content against another commit
 ```
+
+`init` creates a new TypeScript CLI project or converts an existing one. It writes the shared lib
+files (`lib/`), which the project owns from then on, the configs of the chosen languages and
+profile, the gate selection, and the git hooks. An existing file that differs is a question: keep,
+replace, or merge.
 
 Every verb takes `--json` and prints one line:
 
@@ -59,3 +70,6 @@ Every verb takes `--json` and prints one line:
 - There is no suppression syntax. A comment that silences a checker is itself counted by the
   `suppressions` checker, and a file's count cannot grow.
 - A tree with no commit yet is a starting point: it is reported and never `worse`.
+- Choosing a harness in `init` writes the guard rule file and its build into the project. The
+  registration of the built guard in the harness is not written yet.
+- The process cleanup and the test preload read `/proc`: Linux only for now.
