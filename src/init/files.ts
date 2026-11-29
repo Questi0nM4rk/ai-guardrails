@@ -1,0 +1,107 @@
+// Which files init wants in the directory, given the choices, and how an existing file merges.
+
+import { basename } from "node:path";
+import { gatesConfigText } from "../engine/config.ts";
+import { profileFiles } from "../engine/profiles.ts";
+import type { GateName, Language } from "../engine/registry.ts";
+import { KIT_DATA } from "./kit-data.ts";
+import { projectFiles } from "./project.ts";
+import type { RepoFacts } from "./types.ts";
+
+/** The answers, read into what they decide. */
+export interface Choices {
+  readonly use: "new" | "existing";
+  readonly languages: readonly Language[];
+  readonly profile: string;
+  /** a language's target when it is not the default one: `{ ts: "browser" }` */
+  readonly targets: Readonly<Record<string, string>>;
+  readonly gates: readonly GateName[];
+  readonly gitHooks: boolean;
+  readonly harnesses: readonly string[];
+}
+
+export interface WantedFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+/** gitleaks with its own rule set: the config the secrets gate needs to run at all. */
+const GITLEAKS = "[extend]\nuseDefault = true\n";
+
+/** Every file init wants, in the order it writes them; a later file of the same path wins. */
+export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
+  const hooks = choices.gitHooks ? [...choices.gates] : [];
+  const gates = gatesConfigText({
+    hooks: { "pre-commit": hooks, "pre-push": hooks },
+    languages: [...choices.languages],
+    ...(Object.keys(choices.targets).length > 0 ? { targets: { ...choices.targets } } : {}),
+    profile: choices.profile,
+  });
+  const typescript = choices.languages.includes("ts");
+  const files: WantedFile[] = [
+    ...(typescript ? Object.entries(KIT_DATA).map(([path, content]) => ({ path, content })) : []),
+    ...(typescript && choices.use === "new" ? projectFiles(repo.name) : []),
+    ...profileFiles(choices.profile, ["docs", "multi", ...choices.languages], choices.targets).map(
+      ({ file, content }) => ({ path: file, content }),
+    ),
+    ...(choices.gates.includes("secrets") ? [{ path: ".gitleaks.toml", content: GITLEAKS }] : []),
+    { path: ".qsm-stack/gates.json", content: gates },
+  ];
+  return [...new Map(files.map((file) => [file.path, file])).values()];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parsedObject(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `theirs` with every key of `ours` it lacks, at every depth: what the project wrote stays. */
+function mergedObject(
+  theirs: Readonly<Record<string, unknown>>,
+  ours: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...theirs };
+  for (const [key, value] of Object.entries(ours)) {
+    const mine = out[key];
+    if (mine === undefined) {
+      out[key] = value;
+    } else if (isRecord(mine) && isRecord(value)) {
+      out[key] = mergedObject(mine, value);
+    }
+  }
+  return out;
+}
+
+/**
+ * The file's own content with what init wants added, or null when this kind of file has no merge:
+ * a JSON object gains the keys it lacks, a `.gitignore` the lines it lacks. Anything else is kept
+ * or replaced whole, because a merge nobody defined would write a file nobody chose.
+ */
+export function mergeOf(path: string, existing: string, wanted: string): string | null {
+  if (basename(path) === ".gitignore") {
+    const have = new Set(existing.split("\n"));
+    const added = wanted.split("\n").filter((line) => line !== "" && !have.has(line));
+    return added.length === 0 ? existing : `${existing.replace(/\n*$/, "\n")}${added.join("\n")}\n`;
+  }
+  if (!path.endsWith(".json")) {
+    return null;
+  }
+  const theirs = parsedObject(existing);
+  const ours = parsedObject(wanted);
+  if (theirs === null || ours === null) {
+    return null;
+  }
+  const merged = mergedObject(theirs, ours);
+  // unchanged when nothing was added, so a second run rewrites nothing
+  return JSON.stringify(merged) === JSON.stringify(theirs)
+    ? existing
+    : `${JSON.stringify(merged, null, 2)}\n`;
+}

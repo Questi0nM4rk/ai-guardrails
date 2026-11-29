@@ -77,7 +77,7 @@ const GITLEAKS_ABSENT = {
 };
 
 function stagedPaths(root: string): string[] | null {
-  return gitPaths(root, ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACM"]);
+  return gitPaths(root, ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]);
 }
 
 function isDirty(root: string, file: string): boolean {
@@ -402,7 +402,7 @@ function pushInputs(
 /** The failure for a pre-push call that carries no remote name. */
 function noRemote(gate: string): GateOutcome {
   return fail(gate, "the pre-push hook did not say which remote it pushes to", [
-    "The installed hook is out of date: run qsm-stack install again, then push again.",
+    "The installed hook is out of date: run qsm-stack init apply again, then push again.",
   ]);
 }
 

@@ -6,6 +6,7 @@ import { messageOf } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { git } from "./gitref.ts";
 import { arrayOf, recordOf } from "./json.ts";
+import { isTestFile } from "./test-files.ts";
 import {
   type GateName,
   type HookPoint,
@@ -172,6 +173,17 @@ export function languageEnabled(language: Language, enabled: readonly Language[]
   return ALWAYS_ON.has(language) || enabled.includes(language);
 }
 
+/** The languages whose `detects` extensions the non-test `files` (relative to `root`) match, by
+ * name or by shebang; the always-on ones are left out, as nobody chooses them. A fixture is data,
+ * not a language the project is written in. */
+export function languagesIn(root: string, files: readonly string[]): Language[] {
+  const sources = files.filter((file) => !isTestFile(file));
+  return LANGUAGES.filter((language) => {
+    const info: LanguageInfo = LANGUAGE_TABLE[language];
+    return info.alwaysOn !== true && matchingFiles(root, sources, info.detects ?? []).length > 0;
+  });
+}
+
 export interface GatesConfig {
   hooks: Record<HookPoint, GateName[]>;
   /** Opt-in: a language gates only when named here (the always-on languages gate regardless). */
@@ -287,6 +299,26 @@ export function readGatesConfig(repoRoot: string): GatesConfig {
     ...(targets === undefined ? {} : { targets }),
     ...(typeof raw.profile === "string" ? { profile: raw.profile } : {}),
   };
+}
+
+const list = (names: readonly string[]): string =>
+  `[${names.map((name) => JSON.stringify(name)).join(", ")}]`;
+
+const pairs = (record: Readonly<Record<string, string>>): string =>
+  `{ ${Object.entries(record)
+    .map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`)
+    .join(", ")} }`;
+
+/** `config` as the text of gates.json, laid out as the formatter keeps it, so the file `init`
+ * writes is never a formatting finding. */
+export function gatesConfigText(config: GatesConfig): string {
+  const fields = [
+    `  "hooks": {\n    "pre-commit": ${list(config.hooks["pre-commit"])},\n    "pre-push": ${list(config.hooks["pre-push"])}\n  }`,
+    `  "languages": ${list(config.languages)}`,
+    ...(config.targets === undefined ? [] : [`  "targets": ${pairs(config.targets)}`]),
+    ...(config.profile === undefined ? [] : [`  "profile": ${JSON.stringify(config.profile)}`]),
+  ];
+  return `{\n${fields.join(",\n")}\n}\n`;
 }
 
 /** The repository root of `start`, or null when it is not inside a git

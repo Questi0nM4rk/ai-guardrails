@@ -75,13 +75,19 @@ export function git(
       { next: "check that the repository and its filesystem respond, then run it again" },
     );
   }
+  if (result.error !== undefined) {
+    // a git that cannot start answers nothing, and "nothing" must never read as "no commit yet"
+    throw new QsmError("missing", `git could not start: ${result.error.message}`, {
+      next: "install git and put it on PATH",
+    });
+  }
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
 /** `ref` as a commit id, or null when it names none (including "no commits
  * yet", which is not an error — a fresh repository has no HEAD). */
 export function resolveRef(root: string, ref: string): Sha | null {
-  const result = git(root, ["rev-parse", "--verify", "-q", ref]);
+  const result = git(root, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]);
   const id = result.stdout.trim();
   return result.status === 0 && isSha(id) ? id : null;
 }

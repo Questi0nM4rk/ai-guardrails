@@ -96,6 +96,12 @@ mkdirSync(runs, { recursive: true });
 cleanBefore(runs);
 const run = mkdtempSync(join(runs, `${RUN_PREFIX}${process.pid}.`));
 process.env.TMPDIR = run;
+// What the code under test writes as config, state and cache lands beside the run, never in the
+// person's own directories, and goes with the run.
+const machine = mkdtempSync(join(runs, `machine.${process.pid}.`));
+process.env.XDG_CONFIG_HOME = join(machine, "config");
+process.env.XDG_STATE_HOME = join(machine, "state");
+process.env.XDG_CACHE_HOME = join(machine, "cache");
 /** The directory every temp path of this run is made in. */
 export const TEST_TMP = run;
 
@@ -198,6 +204,7 @@ afterAll(() => {
   const left = readdirSync(run);
   const lines = left.map((name) => `  ${join(run, name)}`);
   rmSync(run, { recursive: true, force: true });
+  rmSync(machine, { recursive: true, force: true });
   if (running.length > 0 || lines.length > 0) {
     throw new Error(
       `test-run: ${running.length} processes and ${lines.length} temp entries left after the run; each test ends what it starts and removes what it makes:\n${[...running, ...lines].join("\n")}`,

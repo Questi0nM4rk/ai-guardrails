@@ -171,6 +171,8 @@ export interface ToolCheck {
 export interface DoctorData {
   readonly plugin: string;
   readonly tools: readonly ToolCheck[];
+  /** the one thing to do, when something is missing */
+  readonly next?: string;
 }
 
 /** The one variable a PATH lookup reads; any environment record has this shape. */
@@ -230,7 +232,12 @@ export function doctorVerdict(
   const rows = checks.map(row);
   const causes = [...findings, ...checks.filter((c) => !(c.present || c.optional)).map(absent)];
   if (causes.length > 0) {
-    return fail("missing", [`${plugin}: ${causes.join("; ")}`, ...rows].join("\n"), data);
+    const hints = checks.filter((c) => !(c.present || c.optional)).map((c) => c.hint);
+    const next = hints.length > 0 ? hints.join("; ") : "fix what is named above";
+    return fail("missing", [`${plugin}: ${causes.join("; ")}`, ...rows].join("\n"), {
+      ...data,
+      next,
+    });
   }
   const warnings = checks.filter((c) => !c.present).map(absent);
   return { ...ok(data, [`${plugin}: healthy`, ...rows].join("\n")), warnings };

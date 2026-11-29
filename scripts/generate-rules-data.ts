@@ -3,9 +3,9 @@
 // removing, or editing a rules file: the compiled CLI binary never reads that
 // directory at run time, only the generated module.
 
-import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeGenerated } from "./write-generated.ts";
 
 const PLUGIN_ROOT = join(import.meta.dir, "..");
 const RULES_ROOT = join(PLUGIN_ROOT, "rules");
@@ -43,17 +43,7 @@ function main(): void {
     2,
   )};\n`;
 
-  writeFileSync(OUT_FILE, header + body);
-
-  // Formatted here, so a regenerate is never a lint failure.
-  const formatted = spawnSync("bunx", ["oxfmt", OUT_FILE], {
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  if (formatted.status !== 0) {
-    console.error(`wrote ${OUT_FILE} but oxfmt could not format it`);
-    process.exit(1);
-  }
-  console.log(`wrote ${OUT_FILE}`);
+  writeGenerated(OUT_FILE, header + body);
 }
 
 // Imported by the drift test for readOwnRules alone; only a run writes.

@@ -7,8 +7,8 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   // A test file is an entry too, so a helper exported for its own test is
   // used, not dead.
-  // lib/ is the kit `init` injects into every project: its exports are what a
-  // project builds on, used here or not.
+  // lib/ is the kit the project builds on: its exports are a surface, used
+  // here or not.
   "entry": ["src/cli.ts", "scripts/*.ts", "**/*.test.ts", "lib/**/*.ts"],
   "project": ["lib/**/*.ts", "src/**/*.ts", "scripts/**/*.ts"],
 }

@@ -1,0 +1,70 @@
+// What init reads from the directory before it asks anything: the one impure step in front of
+// the pure ones.
+
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { Glob } from "bun";
+import { gitPaths, isStackRepo, languagesIn, readGatesConfig } from "../engine/config.ts";
+import { PROFILE_DATA } from "../engine/profiles-data.ts";
+import { KIT_DATA } from "./kit-data.ts";
+import { projectFiles } from "./project.ts";
+import type { RepoFacts } from "./types.ts";
+
+/** A directory tree nobody wrote by hand: never a project's own source. */
+const NOT_SOURCE = /(^|\/)(node_modules|dist|\.git)\//;
+
+/** The directory's own files: what git tracks or would track; without a repository, every file
+ * outside the dependency and build directories. */
+function ownFiles(dir: string, git: boolean): string[] {
+  if (git) {
+    const tracked = gitPaths(dir, ["ls-files", "-z"]) ?? [];
+    const untracked = gitPaths(dir, ["ls-files", "--others", "--exclude-standard", "-z"]) ?? [];
+    return [...tracked, ...untracked];
+  }
+  return [...new Glob("**/*").scanSync({ cwd: dir, dot: true, onlyFiles: true })]
+    .filter((file) => !NOT_SOURCE.test(`${file}/`) && !NOT_SOURCE.test(file))
+    .toSorted();
+}
+
+/** Every path init could write, whatever the answers: the files whose presence is a question. */
+function candidatePaths(name: string): string[] {
+  const profiles = Object.values(PROFILE_DATA).flatMap((languages) =>
+    Object.values(languages).flatMap((files) => files.map((entry) => entry.file)),
+  );
+  return [
+    ...new Set([
+      ...Object.keys(KIT_DATA),
+      ...projectFiles(name).map((file) => file.path),
+      ...profiles,
+      ".gitleaks.toml",
+      ".qsm-stack/gates.json",
+    ]),
+  ];
+}
+
+/** The facts of `target`, read once. */
+export function inspect(target: string): RepoFacts {
+  const dir = resolve(target);
+  const name = basename(dir);
+  const git = existsSync(join(dir, ".git"));
+  const files = ownFiles(dir, git);
+  const detected = languagesIn(dir, files);
+  const sources = files.filter((file) =>
+    /\.(tsx?|jsx?|mjs|cjs|py|rs|cs|sh|bash|zsh|fish)$/.test(file),
+  );
+  const existing = Object.fromEntries(
+    candidatePaths(name)
+      .filter((path) => existsSync(join(dir, path)))
+      .map((path) => [path, readFileSync(join(dir, path), "utf8")]),
+  );
+  return {
+    dir,
+    name,
+    git,
+    detected,
+    sources: sources.length,
+    existing,
+    recorded: isStackRepo(dir) ? readGatesConfig(dir) : null,
+    harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],
+  };
+}

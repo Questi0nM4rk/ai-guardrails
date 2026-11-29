@@ -1,23 +1,16 @@
-// The caches a run keeps in the checkout it checks: each is a directory
-// under `.qsm-stack/` that ignores itself, written one whole file at a time.
+// The caches a run keeps about a checkout: each is a directory under qsm-stack's cache directory,
+// keyed by the checkout's path, so nothing is written into the repository it checks.
 
-import { mkdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { writeAtomic } from "../../lib/fs.ts";
+import { cacheDir as toolCacheDir } from "../../lib/paths.ts";
 
-/** `.qsm-stack/<name>` under `root`, created with a `.gitignore` of `*`, so
- * a repository that never listed it in its own .gitignore still sees nothing
- * untracked, and nobody edits that repository's .gitignore. The cache
- * directory ignores itself, not `.qsm-stack/`: `.qsm-stack/gates.json`
- * is the repository's to commit. */
+/** `<cache>/qsm-stack/<key of root>/<name>`, created. Two checkouts never share a cache, and a
+ * cache can be removed at any time: the next run scores again. */
 export function cacheDir(root: string, name: string): string {
-  const dir = join(root, ".qsm-stack", name);
-  const ignore = join(dir, ".gitignore");
-  try {
-    statSync(ignore);
-  } catch {
-    mkdirSync(dir, { recursive: true });
-    writeAtomic(ignore, "*\n");
-  }
+  const key = createHash("sha256").update(realpathSync(root)).digest("hex").slice(0, 16);
+  const dir = join(toolCacheDir(process.env, "qsm-stack"), key, name);
+  mkdirSync(dir, { recursive: true });
   return dir;
 }

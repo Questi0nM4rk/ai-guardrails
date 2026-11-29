@@ -1,8 +1,64 @@
 {
   "name": "qsm-stack",
   "qsm": {
-    "bin": { "qsm-stack": "src/cli.ts" },
+    "bin": {
+      "qsm-stack": "src/cli.ts"
+    },
     "commands": {
+      "qsm-stack init": {
+        "description": "Ask every setup question in the terminal, write the answers file, and apply it",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "the directory to set up (defaults to cwd)"
+          },
+          {
+            "name": "answers",
+            "type": "string",
+            "description": "where the answers file is written (defaults to <dir>/.qsm-stack/answers.json)"
+          },
+          {
+            "name": "frames",
+            "type": "boolean",
+            "description": "print every frame as plain text and read the keys from stdin, for a capture"
+          }
+        ]
+      },
+      "qsm-stack init questions": {
+        "description": "List the setup questions still open, each with its options, a reason per option and the recommended one",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "the directory to set up (defaults to cwd)"
+          },
+          {
+            "name": "answers",
+            "type": "string",
+            "description": "the answers given so far, a JSON file of question id to answer"
+          }
+        ]
+      },
+      "qsm-stack init apply": {
+        "description": "Carry out the answers file: write the kit, the configs and the gates, one result per action (exit 2 names every question without an answer)",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "the directory to set up (defaults to cwd)"
+          },
+          {
+            "name": "answers",
+            "type": "string",
+            "required": true,
+            "description": "the answers, a JSON file of question id to answer"
+          }
+        ]
+      },
       "qsm-stack check": {
         "description": "Compare what is staged against a reference commit through every selected checker (exit 3 = worse, 4 = a checker is missing)",
         "args": [

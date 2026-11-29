@@ -33,7 +33,7 @@ import {
   semgrepFailure,
   type Tally,
 } from "./findings.ts";
-import { SUPPRESSION_EXTENSIONS } from "./suppressions.ts";
+import { countSuppressions, SUPPRESSION_EXTENSIONS } from "./suppressions.ts";
 
 /** Spawns run at once, one per core: two sides of every checker are
  * independent work. */
@@ -148,10 +148,6 @@ export const POINTS = {
   "pre-push": { targetMs: 60_000, timeoutMs: 300_000 },
   ci: { targetMs: 600_000, timeoutMs: 1_200_000 },
 } as const satisfies Record<Point, { targetMs: number; timeoutMs: number }>;
-
-/** How long a process outside any point may run before it counts as stuck: doctor's and install's
- * probes. The commit's timeout, the same five minutes. */
-export const PROBE_MS = POINTS["pre-commit"].timeoutMs;
 
 /** A point that compares two trees and stores results; the edit point checks in place. */
 export type ComparedPoint = Exclude<Point, "edit">;
@@ -432,7 +428,7 @@ const SPECS: readonly CheckSpec[] = [
     install: "put the qsm-stack binary on PATH",
     fileSet: "changed",
     args: (files) => ["suppressions", ...files],
-    count: (stdout, _stderr, exitCode) => countDiagnosticLines(stdout, exitCode),
+    count: (stdout, _stderr, exitCode) => countSuppressions(stdout, exitCode),
   },
   {
     name: "oxlint",

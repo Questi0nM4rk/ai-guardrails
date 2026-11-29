@@ -38,7 +38,7 @@ function slowLines(point: Point, timings: readonly Timing[], targetMs: number): 
 }
 
 function timingsPath(root: string, point: Point): string {
-  return join(root, ".qsm-stack", "timings", `${point}.jsonl`);
+  return join(cacheDir(root, "timings"), `${point}.jsonl`);
 }
 
 /** Every kept run at `point`, oldest first; a line that is not a timing is no run. */
@@ -87,7 +87,6 @@ function recordTimings(root: string, point: Point, timings: readonly Timing[]): 
   const at = new Date().toISOString();
   const all = [...readTimings(root, point), ...timings.map((timing) => ({ ...timing, at }))];
   const kept = [...byChecker(all).values()].flatMap((runs) => runs.slice(-KEPT_RUNS));
-  cacheDir(root, "timings");
   const lines = kept.map(({ checker, ms, at: ran }) =>
     JSON.stringify({ checker, ms: Math.round(ms), at: ran }),
   );

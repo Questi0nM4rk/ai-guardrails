@@ -10,9 +10,10 @@ import {
   runCli,
   stringList,
 } from "../lib/cli-base.ts";
-import { fail, type Outcome, ok } from "../lib/outcome.ts";
+import { fail, type Outcome, ok, onPath } from "../lib/outcome.ts";
 import { QsmError } from "../lib/qsm-error.ts";
 import { parseManifest } from "../lib/qsm-manifest.ts";
+import { reapOrphaned, reapOwned } from "../lib/reap.ts";
 import manifestJson from "../qsm.json" with { type: "json" };
 import { dirOf, err, optOneOf, required, requireRepo } from "./call.ts";
 import {
@@ -23,13 +24,19 @@ import {
   printRunLines,
   type Verdict,
 } from "./engine/compare.ts";
-import { isStackRepo, languageEnabled, readGatesConfig } from "./engine/config.ts";
+import {
+  type GatesConfig,
+  isStackRepo,
+  languageEnabled,
+  readGatesConfig,
+} from "./engine/config.ts";
 import { type GateOutcome, gatesCode, judge, runGates } from "./engine/gate-runner.ts";
 import { resolveRef } from "./engine/gitref.ts";
 import { HOOK_POINTS, type HookPoint, REGISTRY } from "./engine/registry.ts";
-import { semgrepLogin, semgrepLoginWarning } from "./engine/semgrep-login.ts";
 import { suppressionReport } from "./engine/suppressions.ts";
 import { slowCheckers } from "./engine/timings.ts";
+import { sweepScratch } from "./engine/tree.ts";
+import { initHandlers } from "./init/verbs.ts";
 
 const manifest = parseManifest(manifestJson, "qsm-stack/qsm.json");
 
@@ -112,41 +119,39 @@ const check: Handler = async (call) => {
     verdicts,
     warnings,
   };
-  return judged(verdicts, beforeRef !== null, data);
+  return { ...judged(verdicts, beforeRef !== null, data), warnings };
 };
 
-function describeCheckRow(row: DoctorRow): string {
-  if (row.timedOut) {
-    return `UNKNOWN  ${row.check} (${row.binary}): not measured, '${row.binary} --version' timed out`;
-  }
-  return row.present
+const describeCheckRow = (row: DoctorRow): string =>
+  row.present
     ? `ok       ${row.check} (${row.binary})`
     : `MISSING  ${row.check} (${row.binary}), install: ${row.install}`;
+
+/** What every run needs beside the checkers: git, and the binary of each gate the hooks name. */
+function gateRows(config: GatesConfig): DoctorRow[] {
+  const gates = [...config.hooks["pre-commit"], ...config.hooks["pre-push"]];
+  const tools = [
+    { check: "git", binary: "git", install: "your package manager: git" },
+    ...(gates.includes("secrets")
+      ? [{ check: "secrets gate", binary: "gitleaks", install: "your package manager: gitleaks" }]
+      : []),
+  ];
+  return tools.map((tool) => ({ ...tool, present: onPath(tool.binary) }));
 }
 
-const doctor: Handler = async (call) => {
+const doctor: Handler = (call) => {
   const root = requireRepo(dirOf(call));
   const config = readGatesConfig(root);
   const specs = REGISTRY.filter((spec) => languageEnabled(spec.language, config.languages));
-  const rows = await doctorRows(root, specs);
+  const rows = [...gateRows(config), ...doctorRows(root, specs)];
   const text = rows.map(describeCheckRow).join("\n");
-  const warnings: string[] = [];
-  // an absent semgrep is its MISSING row above, never a login question
-  const semgrep = rows.some((row) => row.binary === "semgrep" && row.present);
-  const login = semgrep ? semgrepLoginWarning(await semgrepLogin()) : null;
-  if (login !== null) {
-    warnings.push(login);
+  const warnings = slowCheckers(root);
+  const absent = rows.filter((row) => !row.present);
+  if (absent.length === 0) {
+    return { ...ok({ checks: rows }, text), warnings };
   }
-  warnings.push(...slowCheckers(root));
-  const absent = rows.filter((row) => !row.present && !row.timedOut);
-  if (absent.length > 0) {
-    const next = `install: ${[...new Set(absent.map((row) => row.install))].join("; ")}`;
-    return { ...fail("missing", text, { checks: rows, next }), warnings };
-  }
-  // a probe that only ran out of time proves nothing absent: the run is blocked until a retry
-  return rows.some((row) => row.timedOut)
-    ? { ...fail("blocked", text, { checks: rows, next: RUN_AGAIN }), warnings }
-    : { ...ok({ checks: rows }, text), warnings };
+  const next = `install: ${[...new Set(absent.map((row) => row.install))].join("; ")}`;
+  return { ...fail("missing", text, { checks: rows, next }), warnings };
 };
 
 function reportGateOutcomes(name: HookPoint, outcomes: readonly GateOutcome[]): void {
@@ -198,6 +203,13 @@ const hook: Handler = async (call) => {
 
 const suppressions: Handler = (call) => ok(undefined, suppressionReport(stringList(call, "file")));
 
+const handlers = { ...initHandlers, check, doctor, hook, suppressions };
+
 if (import.meta.main) {
-  process.exit(await runCli(manifest, "qsm-stack", { check, doctor, hook, suppressions }));
+  // what a run that was killed left, first; what this run left, last
+  reapOrphaned("qsm-stack");
+  sweepScratch();
+  const exit = await runCli(manifest, "qsm-stack", handlers);
+  reapOwned("qsm-stack");
+  process.exit(exit);
 }

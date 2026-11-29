@@ -1,0 +1,265 @@
+// init, step one: the questions still open. Pure: the same directory facts and answers give the
+// same questions. A later question exists only once the earlier answers decide it, so the list is
+// asked again after each batch of answers until it comes back empty.
+
+import { listProfiles } from "../engine/profiles.ts";
+import {
+  isLanguage,
+  KNOWN_GATES,
+  LANGUAGE_TABLE,
+  LANGUAGES,
+  type LanguageInfo,
+} from "../engine/registry.ts";
+import { type Choices, mergeOf, wantedFiles } from "./files.ts";
+import type { Answer, Answers, Question, RepoFacts } from "./types.ts";
+
+const LANGUAGE_LABEL: Readonly<Record<string, string>> = {
+  ts: "TypeScript",
+  py: "Python",
+  dotnet: ".NET",
+  shell: "Shell",
+  zsh: "zsh",
+  fish: "fish",
+  rust: "Rust",
+};
+
+function useQuestion(repo: RepoFacts): Question {
+  return {
+    id: "use",
+    kind: "one",
+    prompt: `What is ${repo.dir}?`,
+    options: [
+      {
+        id: "new",
+        label: "A new project",
+        reason: "writes a TypeScript CLI that keeps the contracts: qsm.json, src/cli.ts, a test",
+      },
+      {
+        id: "existing",
+        label: "An existing project",
+        reason: "adds the kit, the configs and the gates, and leaves its own sources alone",
+      },
+    ],
+    recommended: [repo.sources === 0 ? "new" : "existing"],
+  };
+}
+
+function languagesQuestion(repo: RepoFacts): Question {
+  const selectable = LANGUAGES.filter((language) => {
+    const info: LanguageInfo = LANGUAGE_TABLE[language];
+    return info.alwaysOn !== true;
+  });
+  const found = repo.recorded?.languages ?? repo.detected;
+  return {
+    id: "languages",
+    kind: "many",
+    prompt: "Which languages does this project gate on?",
+    options: selectable.map((language) => ({
+      id: language,
+      label: LANGUAGE_LABEL[language] ?? language,
+      reason: repo.detected.includes(language)
+        ? "found in this directory"
+        : "not found here; its checkers run once it has files",
+    })),
+    // a directory with no source yet starts as the TypeScript CLI init can write whole
+    recommended: found.length === 0 ? ["ts"] : [...found],
+  };
+}
+
+const PROFILE_REASON: Readonly<Record<string, string>> = {
+  general: "the rules every project keeps",
+  strict: "general, plus checked indexing, declared overrides and exact optional types",
+};
+
+function profileQuestion(repo: RepoFacts): Question {
+  return {
+    id: "profile",
+    kind: "one",
+    prompt: "Which profile of rules?",
+    options: listProfiles().map((profile) => ({
+      id: profile,
+      label: profile,
+      reason: PROFILE_REASON[profile] ?? "a profile this build ships",
+    })),
+    recommended: [repo.recorded?.profile ?? (repo.sources === 0 ? "strict" : "general")],
+  };
+}
+
+function gatesQuestion(repo: RepoFacts): Question {
+  const reason: Readonly<Record<string, string>> = {
+    checks: "every checker of the chosen languages, staged tree against its reference",
+    secrets: "gitleaks over what is staged and pushed; needs the gitleaks binary",
+  };
+  const recorded = repo.recorded?.hooks["pre-commit"] ?? [];
+  return {
+    id: "gates",
+    kind: "many",
+    prompt: "Which gates run at a commit and at a push?",
+    options: KNOWN_GATES.map((gate) => ({ id: gate, label: gate, reason: reason[gate] ?? gate })),
+    recommended: recorded.length > 0 ? [...recorded] : ["checks"],
+  };
+}
+
+const GIT_HOOKS: Question = {
+  id: "git-hooks",
+  kind: "one",
+  prompt: "Install the pre-commit and pre-push git hooks?",
+  options: [
+    {
+      id: "install",
+      label: "Install",
+      reason: "a commit or a push that makes the tree worse stops before it leaves",
+    },
+    { id: "skip", label: "Skip", reason: "the gates run only when qsm-stack check is called" },
+  ],
+  recommended: ["install"],
+};
+
+function harnessesQuestion(repo: RepoFacts): Question {
+  return {
+    id: "harnesses",
+    kind: "many",
+    prompt: "Which agent harnesses get the guard and the stop gate wired in?",
+    options: [
+      { id: "claude-code", label: "Claude Code", reason: "writes the hook registration it reads" },
+      { id: "t3-code", label: "T3 Code", reason: "runs Claude Code's harness, same registration" },
+      { id: "opencode", label: "OpenCode", reason: "hook-kit's adapter, proven on OpenCode 2.3.2" },
+      { id: "pi", label: "Pi", reason: "hook-kit's adapter, typed against Pi 1.7.0, unverified" },
+    ],
+    recommended: [...repo.harnesses],
+  };
+}
+
+function targetQuestions(languages: readonly string[]): Question[] {
+  if (!languages.includes("ts")) {
+    return [];
+  }
+  return [
+    {
+      id: "target:ts",
+      kind: "one",
+      prompt: "What does the TypeScript code run on?",
+      options: [
+        { id: "node", label: "Bun or Node", reason: "a CLI, a server, a script" },
+        { id: "browser", label: "A browser", reason: "DOM types and the browser lint rules" },
+      ],
+      recommended: ["node"],
+    },
+  ];
+}
+
+/** The ids of a `many` answer; a `one` answer and a missing one hold none. */
+function listOf(answer: Answer | undefined): readonly string[] {
+  return answer === undefined || typeof answer === "string" ? [] : answer;
+}
+
+function isValid(question: Question, answer: Answer | undefined): boolean {
+  const ids = new Set(question.options.map((option) => option.id));
+  if (question.kind === "one") {
+    return typeof answer === "string" && ids.has(answer);
+  }
+  const list = listOf(answer);
+  return (
+    answer !== undefined &&
+    typeof answer !== "string" &&
+    list.every((one) => ids.has(one)) &&
+    new Set(list).size === list.length
+  );
+}
+
+const settled = (list: readonly Question[], answers: Answers): boolean =>
+  list.every((question) => isValid(question, answers[question.id]));
+
+/** The answers read into what they decide; the caller has made sure each is valid. */
+export function choicesOf(answers: Answers): Choices {
+  return {
+    use: answers["use"] === "new" ? "new" : "existing",
+    languages: listOf(answers["languages"]).filter(isLanguage),
+    profile: typeof answers["profile"] === "string" ? answers["profile"] : "",
+    targets: answers["target:ts"] === "browser" ? { ts: "browser" } : {},
+    gates: KNOWN_GATES.filter((gate) => listOf(answers["gates"]).includes(gate)),
+    gitHooks: answers["git-hooks"] === "install",
+    harnesses: listOf(answers["harnesses"]),
+  };
+}
+
+/** One question per file init wants that exists with other content. */
+function fileQuestions(repo: RepoFacts, choices: Choices): Question[] {
+  return wantedFiles(repo, choices).flatMap((file): Question[] => {
+    const existing = repo.existing[file.path];
+    if (existing === undefined || existing === file.content) {
+      return [];
+    }
+    const mergeable = mergeOf(file.path, existing, file.content) !== null;
+    return [
+      {
+        id: `file:${file.path}`,
+        kind: "one",
+        prompt: `${file.path} exists and differs from the one init writes. What happens to it?`,
+        options: [
+          { id: "keep", label: "Keep", reason: "the file stays as it is; the project owns it" },
+          { id: "replace", label: "Replace", reason: "init's file takes its place, whole" },
+          ...(mergeable
+            ? [
+                {
+                  id: "merge",
+                  label: "Merge",
+                  reason: "the file keeps everything it has and gains what it lacks",
+                },
+              ]
+            : []),
+        ],
+        recommended: [mergeable ? "merge" : "keep"],
+      },
+    ];
+  });
+}
+
+/** Every question that applies, answered or not, as far as the answers so far decide. */
+function asked(repo: RepoFacts, answers: Answers): Question[] {
+  const first = [
+    useQuestion(repo),
+    languagesQuestion(repo),
+    profileQuestion(repo),
+    gatesQuestion(repo),
+    GIT_HOOKS,
+    harnessesQuestion(repo),
+  ];
+  if (!settled(first, answers)) {
+    return first;
+  }
+  const second = [...first, ...targetQuestions(listOf(answers["languages"]))];
+  if (!settled(second, answers)) {
+    return second;
+  }
+  return [...second, ...fileQuestions(repo, choicesOf(answers))];
+}
+
+/** The questions still open: the ones that apply and have no answer. */
+export function questions(repo: RepoFacts, answers: Answers): Question[] {
+  return asked(repo, answers).filter((question) => !(question.id in answers));
+}
+
+/** What is wrong with the answers given, one line each: a value that is not one of its
+ * question's options, and, once no question is open, an id no question has. While a question is
+ * open an unknown id is not judged: a later question exists only after the earlier answers. */
+export function wrongAnswers(repo: RepoFacts, answers: Answers): string[] {
+  const applying = asked(repo, answers);
+  const byId = new Map(applying.map((question) => [question.id, question]));
+  const complete = applying.every((question) => question.id in answers);
+  return Object.entries(answers).flatMap(([id, answer]) => {
+    const question = byId.get(id);
+    if (question === undefined) {
+      return complete ? [`${id}: no question has this id`] : [];
+    }
+    if (isValid(question, answer)) {
+      return [];
+    }
+    const ids = question.options.map((option) => option.id).join(", ");
+    return [
+      question.kind === "one"
+        ? `${id}: must be one of ${ids}`
+        : `${id}: must be a list holding only ${ids}`,
+    ];
+  });
+}

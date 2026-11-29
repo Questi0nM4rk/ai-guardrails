@@ -41,8 +41,9 @@
   },
   "options": { "typeAware": true },
   "rules": {
-    // Every loop it flags runs ordered work that stops at the first failure:
-    // the gate runner must not start a gate after one has already failed.
+    // Every loop it flags runs ordered work that stops at the first failure,
+    // or waits for one thing to end: running the steps together would change
+    // what the program does.
     "eslint/no-await-in-loop": "off",
     // Restriction is off as a set, but `any` turns the type checker off for
     // every value it touches, so the written-out one is a finding.

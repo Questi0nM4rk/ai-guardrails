@@ -19,42 +19,30 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isAlive } from "../../lib/detach.ts";
 import { git, type GitRun, scratchEnv } from "./gitref.ts";
 import { arrayOf, recordOf, str } from "./json.ts";
 
 const SCRATCH_PREFIX = "qsm-stack-tree-";
-const ABANDONED_MS = 60 * 60 * 1000;
 
-// A scratch directory survives its own process being killed: the finally
-// below removes what THIS run finished with, but cannot run when the
-// process is killed (a timed-out hook, Ctrl-C), so every run also sweeps
-// what earlier runs abandoned.
-function sweepAbandoned(prefix: string): void {
+// A scratch directory survives its own process being killed: the finally below removes what THIS
+// run finished with, but cannot run when the process is killed (a timed-out hook, Ctrl-C). So a
+// scratch path carries its run's pid, and every run removes what a run that has ended left.
+const SCRATCH_ENTRY = /^qsm-stack-[a-z]+-(\d+)-/;
+
+/** Removes every scratch entry of a run that is no longer alive, naming each on stderr. */
+export function sweepScratch(): void {
   const parent = tmpdir();
-  let entries: string[];
-  try {
-    entries = readdirSync(parent);
-  } catch {
-    return;
-  }
-  const deadline = Date.now() - ABANDONED_MS;
-  for (const entry of entries) {
-    if (!entry.startsWith(prefix)) {
-      continue;
-    }
-    const path = join(parent, entry);
-    try {
-      if (statSync(path).mtimeMs > deadline) {
-        continue;
-      }
+  for (const entry of readdirSync(parent)) {
+    const pid = SCRATCH_ENTRY.exec(entry)?.[1];
+    if (pid !== undefined && !isAlive(Number(pid))) {
+      const path = join(parent, entry);
       rmSync(path, { recursive: true, force: true });
-    } catch {
-      // Gone already, or someone else's to remove.
+      console.error(`qsm-stack: removed ${path}, left by a run that ended before its cleanup`);
     }
   }
 }
@@ -180,8 +168,7 @@ export async function withScratchDir<T>(
   prefix: string,
   fn: (dir: string) => Promise<T> | T,
 ): Promise<T> {
-  sweepAbandoned(prefix);
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(join(tmpdir(), `${prefix}${process.pid}-`));
   try {
     return await fn(dir);
   } finally {

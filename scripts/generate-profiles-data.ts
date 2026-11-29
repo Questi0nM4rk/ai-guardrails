@@ -3,9 +3,9 @@
 // removing, or editing any file under profiles/ — the compiled CLI binary
 // never reads that directory at run time, only the generated module.
 
-import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { writeGenerated } from "./write-generated.ts";
 
 const PLUGIN_ROOT = join(import.meta.dir, "..");
 const PROFILES_ROOT = join(PLUGIN_ROOT, "profiles");
@@ -81,19 +81,7 @@ function main(): void {
   Record<string, Readonly<Record<string, readonly { file: string; content: string }[]>>>
 > = ${JSON.stringify(readProfiles(PROFILES_ROOT), null, 2)} as const;\n`;
 
-  writeFileSync(OUT_FILE, header + body);
-
-  // JSON.stringify quotes every key and lays strings out its own way, which is
-  // not what this repository's formatter prints. Formatting here rather than
-  // leaving it to the next person means a regenerate is never a lint failure.
-  const formatted = spawnSync("bunx", ["oxfmt", OUT_FILE], {
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  if (formatted.status !== 0) {
-    console.error(`wrote ${OUT_FILE} but oxfmt could not format it`);
-    process.exit(1);
-  }
-  console.log(`wrote ${OUT_FILE}`);
+  writeGenerated(OUT_FILE, header + body);
 }
 
 // Imported by the drift test for readProfiles alone; only a run writes.

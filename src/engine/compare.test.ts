@@ -22,7 +22,6 @@ import {
   checkInPlace,
   type CompareOptions,
   compareTrees,
-  doctorRows,
   headline,
   resolveBinary,
   type Verdict,
@@ -33,6 +32,7 @@ import type { Sha } from "./gitref.ts";
 import type { Finding, Tally } from "./findings.ts";
 import { type CheckSpec, REGISTRY } from "./registry.ts";
 import { describeStore } from "./result-store.ts";
+import { cacheDir } from "./cache-dir.ts";
 import { defined, headOf } from "./test-support.ts";
 
 function git(root: string, args: string[]): string {
@@ -275,20 +275,6 @@ describe("compareTrees: checker availability", () => {
     expect(verdicts[0]?.summary).toBe(
       "slow-probe: not measured: 'qsm-stack-slow-version --version' timed out after 0.2s; retry",
     );
-  });
-
-  test("doctor reports a binary whose probe times out as not measured, never as missing", async () => {
-    const dir = sandboxDir("qsm-stack-doctor-");
-    executable(dir, "qsm-stack-slow-version", "#!/bin/sh\nexec sleep 5\n");
-    const savedPath = process.env.PATH;
-    process.env.PATH = `${dir}:${savedPath ?? ""}`;
-    try {
-      const rows = await doctorRows(dir, [SLOW_PROBE], 200);
-
-      expect(rows[0]).toMatchObject({ check: "slow-probe", present: false, timedOut: true });
-    } finally {
-      process.env.PATH = savedPath;
-    }
   });
 
   test("the repository's node_modules/.bin copy of a checker wins over PATH", async () => {
@@ -683,11 +669,9 @@ test("time limit: a run with a checker not measured is blocked, and a worse one 
 
 // --- the result store ---------------------------------------------------------
 
-const RESULTS = join(".qsm-stack", "results");
-
 /** The entry files the store holds for `checker` at `point`, sorted. */
 function entries(root: string, checker = "recorder", point = "pre-commit"): string[] {
-  const dir = join(root, RESULTS, checker, point);
+  const dir = join(cacheDir(root, "results"), checker, point);
   return existsSync(dir)
     ? readdirSync(dir)
         .filter((f) => f.endsWith(".json"))
@@ -839,7 +823,7 @@ test("store: a commit prunes its own unused entries and leaves the push's alone"
 test("store: an entry from before the store kept points apart is removed by the next run", async () => {
   const { root, head } = changedRepo();
   const { spec } = recorder("changed");
-  const flat = join(root, RESULTS, "recorder", `${"0".repeat(64)}.json`);
+  const flat = join(cacheDir(root, "results"), "recorder", `${"0".repeat(64)}.json`);
   mkdirSync(dirname(flat), { recursive: true });
   writeFileSync(flat, "{}");
 
@@ -963,11 +947,11 @@ test("store: an unreadable or wrong-shaped entry is a miss, never a crash", asyn
   await runWith(root, head, spec);
   const [one, two] = entries(root);
   writeFileSync(
-    join(root, RESULTS, "recorder", "pre-commit", defined(one, "an entry")),
+    join(cacheDir(root, "results"), "recorder", "pre-commit", defined(one, "an entry")),
     "{not json",
   );
   writeFileSync(
-    join(root, RESULTS, "recorder", "pre-commit", defined(two, "a second entry")),
+    join(cacheDir(root, "results"), "recorder", "pre-commit", defined(two, "a second entry")),
     JSON.stringify({ shape: 1, tally: { total: "many" }, output: "" }),
   );
 
@@ -988,13 +972,13 @@ test("store: a failed run is not stored", async () => {
   expect(entries(root)).toEqual([]);
 });
 
-test("store: the store ignores itself: git sees nothing new after a run", async () => {
+test("store: a run writes nothing into the repository it checks", async () => {
   const { root, head } = changedRepo();
   const { spec } = recorder("changed");
 
   await runWith(root, head, spec);
 
-  expect(readFileSync(join(root, RESULTS, ".gitignore"), "utf8")).toBe("*\n");
+  expect(entries(root)).toHaveLength(2);
   const status = git(root, ["status", "--porcelain", "--untracked-files=all"]);
   expect(status).not.toContain(".qsm-stack");
 });
@@ -1293,7 +1277,7 @@ test.each(["ok", "timeout"] as const)("Semgrep findings at a non-zero exit: %s",
 
 describe("compareTrees: run times", () => {
   const timingLines = (root: string): string[] =>
-    readFileSync(join(root, ".qsm-stack", "timings", "pre-commit.jsonl"), "utf8")
+    readFileSync(join(cacheDir(root, "timings"), "pre-commit.jsonl"), "utf8")
       .trim()
       .split("\n");
 

@@ -3,6 +3,7 @@ import {
   exitOf,
   exitOfOutcome,
   fail,
+  ok,
   type Outcome,
   renderJson,
   renderText,
@@ -478,13 +479,13 @@ function checkHandlers(
 /** A usage message on stderr with the relevant help; under --json the
  * envelope on stdout too. Exit 2 either way. */
 async function respondUsage(
-  message: string,
+  outcome: Outcome,
   help: string,
   json: boolean,
   io: CliIo,
 ): Promise<number> {
-  await io.stderr(`usage: ${message}\n\n${help}`);
-  return json ? emit(fail("usage", message), true, io) : exitOf("usage");
+  await io.stderr(`usage: ${outcome.message ?? ""}\n\n${help}`);
+  return json ? emit(outcome, true, io) : exitOf("usage");
 }
 
 /** The handler of a parsed verb; checkHandlers has already refused a declared verb without one. */
@@ -520,20 +521,25 @@ export async function runCli(
   checkHandlers(manifest, bin, handlers);
   const parsed = parseCall(manifest, bin, argv);
   if (!parsed.ok && "help" in parsed) {
-    await io.stdout(
+    const text =
       parsed.help === "bin"
         ? renderHelp(manifest, bin)
-        : renderVerbHelp(manifest, bin, parsed.help),
-    );
-    return 0;
+        : renderVerbHelp(manifest, bin, parsed.help);
+    // under --json the help is the message of one envelope, as every other answer is
+    return emit(ok(undefined, text.trimEnd()), argv.includes("--json"), io);
   }
   if (!parsed.ok) {
     const help =
       parsed.verb === undefined
         ? renderHelp(manifest, bin)
         : renderVerbHelp(manifest, bin, parsed.verb);
-    return respondUsage(parsed.message, help, argv.includes("--json"), io);
+    return respondUsage(fail("usage", parsed.message), help, argv.includes("--json"), io);
   }
   const outcome = await callHandler(handlerOf(handlers, bin, parsed.call.verb), parsed.call);
+  if (outcome.code === "usage") {
+    // a call the handler found wrong gets the verb's help, as one the parser found wrong does
+    const help = renderVerbHelp(manifest, bin, parsed.call.verb);
+    return respondUsage(outcome, help, parsed.call.json, io);
+  }
   return emit(outcome, parsed.call.json, io);
 }

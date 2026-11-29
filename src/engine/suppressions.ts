@@ -4,6 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
+import type { Tally } from "./findings.ts";
 
 type CommentStyle = "slash" | "hash";
 
@@ -40,6 +41,8 @@ const LANGUAGE_OF: Readonly<Record<string, string>> = {
   ".jsx": "typescript",
   ".mjs": "typescript",
   ".cjs": "typescript",
+  ".mts": "typescript",
+  ".cts": "typescript",
   ".py": "python",
   ".pyi": "python",
   ".rs": "rust",
@@ -85,9 +88,20 @@ interface Suppression {
   readonly pattern: string;
 }
 
+/** The language of a file with no extension, from its shebang: the registry hands the scanner
+ * such a script when its interpreter is a covered one. */
+function shebangLanguage(content: string): string {
+  const first = content.slice(0, content.indexOf("\n") + 1);
+  if (!first.startsWith("#!")) {
+    return "";
+  }
+  return first.includes("python") ? "python" : "shell";
+}
+
 /** Every suppression comment in `content`, at most one per line. */
 function scanSuppressions(file: string, content: string): Suppression[] {
-  const rules = RULES[LANGUAGE_OF[extname(file)] ?? ""];
+  const extension = extname(file);
+  const rules = RULES[extension === "" ? shebangLanguage(content) : (LANGUAGE_OF[extension] ?? "")];
   if (rules === undefined) {
     return [];
   }
@@ -105,10 +119,28 @@ function scanSuppressions(file: string, content: string): Suppression[] {
   return found;
 }
 
-/** The scan of `files` as `path:line suppression <pattern>` lines, the form the registry counts. */
+/** The scan of `files` as one line per hit, `path<TAB>line<TAB>pattern`: a tab cannot be part of
+ * what git calls a path without quoting, so a path with spaces reads whole. */
 export function suppressionReport(files: readonly string[]): string {
   return files
     .flatMap((file) => scanSuppressions(file, readFileSync(file, "utf8")))
-    .map((hit) => `${hit.file}:${hit.line} suppression ${hit.pattern}`)
+    .map((hit) => `${hit.file}\t${hit.line}\t${hit.pattern}`)
     .join("\n");
+}
+
+/** The report as the comparison's tally: a hit is identified by its pattern, never by its line. */
+export function countSuppressions(report: string, exitCode: number): Tally | null {
+  if (exitCode !== 0) {
+    return null;
+  }
+  const byPath: Record<string, number> = {};
+  const findings = report
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [path = "", at = "", pattern = ""] = line.split("\t");
+      byPath[path] = (byPath[path] ?? 0) + 1;
+      return { identity: pattern, locations: [{ path, line: Number(at) }] };
+    });
+  return { total: findings.length, byPath, findings };
 }

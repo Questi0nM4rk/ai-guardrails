@@ -157,6 +157,16 @@ function reapNamed(tool: string, find: () => readonly Proc[], why: string): void
   }
 }
 
+/** Ends what this run of `tool` started and left running: the last thing a run does. */
+export function reapOwned(tool: string): void {
+  reapNamed(tool, () => owned(tool), "left running when the run ended");
+}
+
+/** Ends what runs of `tool` that have since ended left running: the first thing a run does. */
+export function reapOrphaned(tool: string): void {
+  reapNamed(tool, () => orphaned(tool), LEFT_BY_CRASH);
+}
+
 /** Runs `command` and waits for it, with every process it starts marked as `tool`'s: before the
  * call what a crashed run of `tool` left is killed, and after it whatever the command left
  * running, because a timeout kills the direct child only. Each kill is named on stderr. Without an

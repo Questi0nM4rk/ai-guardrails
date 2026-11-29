@@ -37,6 +37,8 @@ export interface QsmManifest {
     readonly noun?: string;
     /** a shell command that reports whether the plugin's upstream tools are present */
     readonly doctor?: string;
+    /** the one rule file this tool ships for hook-kit, relative to the plugin root */
+    readonly guard?: string;
     /** "<bin> <verb>" -> its declaration */
     readonly commands: Readonly<Record<string, CommandDecl>>;
   };
@@ -69,6 +71,16 @@ function readRecord(v: unknown, where: At): Record<string, unknown> {
   return isRecord(v) ? v : fail(where, "an object");
 }
 
+/** Refuses a field the reader does not know: a misspelt field would otherwise be dropped in
+ * silence and the verb would run without what it declares. */
+function onlyKnown(r: Record<string, unknown>, known: readonly string[], where: At): void {
+  for (const key of Object.keys(r)) {
+    if (!known.includes(key)) {
+      fail(at(where, key), `one of ${known.join(", ")}`);
+    }
+  }
+}
+
 function readString(v: unknown, where: At): string {
   return typeof v === "string" ? v : fail(where, "a string");
 }
@@ -87,6 +99,11 @@ function readList(v: unknown, where: At): unknown[] | undefined {
 
 function readArg(v: unknown, where: At): CommandArg {
   const r = readRecord(v, where);
+  onlyKnown(
+    r,
+    ["name", "type", "positional", "required", "repeatable", "choices", "description"],
+    where,
+  );
   const type = r["type"];
   if (type !== "string" && type !== "number" && type !== "boolean") {
     return fail(at(where, "type"), '"string", "number" or "boolean"');
@@ -110,6 +127,7 @@ function readArg(v: unknown, where: At): CommandArg {
 
 function readDecl(v: unknown, where: At): CommandDecl {
   const r = readRecord(v, where);
+  onlyKnown(r, ["description", "args", "passthrough", "noNoun"], where);
   const args = readList(r["args"], at(where, "args"));
   const passthrough = readOptTrue(r["passthrough"], at(where, "passthrough"));
   const noNoun = readOptTrue(r["noNoun"], at(where, "noNoun"));
@@ -145,14 +163,27 @@ function readLinks(v: unknown, where: At): Record<string, string> {
 export function parseManifest(raw: unknown, file = "qsm.json"): QsmManifest {
   const root = readRecord(raw, { file, field: "" });
   const where = at({ file, field: "" }, "qsm");
+  onlyKnown(root, ["name", "qsm"], { file, field: "" });
   const qsm = readRecord(root["qsm"], where);
+  onlyKnown(qsm, ["bin", "links", "noun", "doctor", "guard", "commands"], where);
   const commands = readRecord(qsm["commands"], at(where, "commands"));
+  const guard = readOptString(qsm["guard"], at(where, "guard"));
   const name = readOptString(root["name"], { file, field: "name" });
   const noun = readOptString(qsm["noun"], at(where, "noun"));
   const doctor = readOptString(qsm["doctor"], at(where, "doctor"));
   const bin = qsm["bin"] === undefined ? undefined : readBin(qsm["bin"], at(where, "bin"));
   const links =
     qsm["links"] === undefined ? undefined : readLinks(qsm["links"], at(where, "links"));
+  // a command belongs to a declared binary: "<bin> <verb>"
+  const bins = Object.keys(bin ?? {});
+  if (bins.length !== 1) {
+    fail(at(where, "bin"), "exactly one binary");
+  }
+  for (const key of Object.keys(commands)) {
+    if (!bins.some((one) => key.startsWith(`${one} `))) {
+      fail(at(at(where, "commands"), key), `"<bin> <verb>" with a binary qsm.bin declares`);
+    }
+  }
   for (const helper of Object.keys(links ?? {})) {
     if (bin?.[helper] !== undefined) {
       fail(at(at(where, "links"), helper), "a helper name not declared as a compiled bin");
@@ -165,6 +196,7 @@ export function parseManifest(raw: unknown, file = "qsm.json"): QsmManifest {
       ...(links !== undefined && { links }),
       ...(noun !== undefined && { noun }),
       ...(doctor !== undefined && { doctor }),
+      ...(guard !== undefined && { guard }),
       commands: Object.fromEntries(
         Object.entries(commands).map(([k, d]) => [k, readDecl(d, at(at(where, "commands"), k))]),
       ),

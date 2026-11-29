@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { PROFILE_DATA } from "./profiles-data.ts";
 import { isConfigless, LANGUAGES, type Language } from "./registry.ts";
 
-function listProfiles(): string[] {
+export function listProfiles(): string[] {
   return Object.keys(PROFILE_DATA).toSorted();
 }
 
-interface ProfileFile {
+export interface ProfileFile {
   language: Language;
   file: string;
   content: string;
@@ -38,7 +38,7 @@ function filesFor(
 
 /** The files one profile ships for `languages`, in LANGUAGE_TABLE order. A
  * language with nothing embedded for this profile ships nothing. */
-function profileFiles(
+export function profileFiles(
   profile: string,
   languages: readonly Language[],
   targets: Readonly<Record<string, string>> = {},

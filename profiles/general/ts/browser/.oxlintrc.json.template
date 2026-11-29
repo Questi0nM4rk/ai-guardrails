@@ -43,6 +43,10 @@
   },
   "options": { "typeAware": true },
   "rules": {
+    // Every loop it flags runs ordered work that stops at the first failure,
+    // or waits for one thing to end: running the steps together would change
+    // what the program does.
+    "eslint/no-await-in-loop": "off",
     // Target browser: see the header.
     "import/no-nodejs-modules": "error",
     // Restriction is off as a set, but `any` turns the type checker off for

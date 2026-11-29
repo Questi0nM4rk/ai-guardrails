@@ -14,6 +14,7 @@ import {
 } from "./config.ts";
 import { describeSets, givenSet, type SetSize } from "./file-sets.ts";
 import type { Finding, Tally } from "./findings.ts";
+import { onPath } from "../../lib/outcome.ts";
 import { isErrno } from "./errors.ts";
 import { type Sha, scratchEnv, type TreeSide } from "./gitref.ts";
 import { hasScaffoldedConfig } from "./profiles.ts";
@@ -28,7 +29,6 @@ import {
   type ComparedPoint,
   type Point,
   POINTS,
-  PROBE_MS,
   REGISTRY,
   selectedAt,
 } from "./registry.ts";
@@ -1344,24 +1344,16 @@ export interface DoctorRow {
   check: string;
   binary: string;
   present: boolean;
-  /** The probe ran out of time: the binary may be installed and only slow. */
-  timedOut: boolean;
   install: string;
 }
 
-/** Binary presence per check, every distinct binary probed once: the repository's own copy of an
- * npm tool first, as a check runs it. */
-export async function doctorRows(
-  root: string,
-  specs: readonly CheckSpec[],
-  probeTimeoutMs: number = PROBE_MS,
-): Promise<DoctorRow[]> {
-  const probes = await probeAll(specs, root, probeTimeoutMs);
+/** Whether each checker's binary is there, read from the repository's own node_modules/.bin and
+ * from PATH: doctor starts no process, so it writes nothing and leaves nothing. */
+export function doctorRows(root: string, specs: readonly CheckSpec[]): DoctorRow[] {
   return specs.map(({ name, binary, install }) => ({
     check: name,
     binary,
-    present: probes.get(binary)?.present ?? false,
-    timedOut: probes.get(binary)?.timedOut ?? false,
+    present: resolveBinary(root, binary) !== binary || onPath(binary),
     install,
   }));
 }

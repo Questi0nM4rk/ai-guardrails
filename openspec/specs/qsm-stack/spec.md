@@ -54,8 +54,10 @@ Every run of the binary SHALL end in one of six outcomes, and each outcome has o
 A run a signal ended keeps the signal's exit, 128 to 255. With `--json` the binary SHALL print
 exactly one line on stdout, a JSON object with exactly these keys: `code` (one of the six), `exit`
 (the process exit), `reason` (the code's fixed line), `message` (string), `warnings` (list of
-strings), `data` (any value or null). Without `--json`, a non-ok outcome SHALL print
-`<code>: <message>` on stderr and nothing on stdout.
+strings), `data` (any value or null). This holds for every call, a request for help included.
+Without `--json`, a non-ok outcome SHALL print nothing on stdout and, on stderr, `<code>: <message>`
+for a message of one line; a message of several lines is printed whole, followed by the line
+`<code>: <reason>`.
 
 #### Scenario: The envelope of a wrong call
 
@@ -103,9 +105,10 @@ the agent door returns and writes the same answers file the agent door takes. A 
 
 ### Requirement: Contract 5, every tool has a doctor that starts nothing
 
-A tool SHALL declare the verb `doctor`. `doctor` SHALL change no file and leave no process. It
-SHALL end `ok` when every prerequisite is present, else `missing`, with one row per prerequisite in
-`data` saying whether it is present and how to install it.
+A tool SHALL declare the verb `doctor`. `doctor` SHALL start no process and change no file: it reads
+what is present from `PATH` and from the files of the project. It SHALL end `ok` when every
+prerequisite is present, else `missing`, with one row per prerequisite in `data` saying whether it
+is present and how to install it.
 
 #### Scenario: Doctor with an empty PATH
 
@@ -130,7 +133,8 @@ and name each removal on stderr.
 A tool SHALL write its config, state and cache only under `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and
 `XDG_CACHE_HOME`, in a directory named after the tool, and its temp files only under `TMPDIR`. With
 one of the three unset it SHALL use the XDG default under `HOME`. It SHALL hold no other absolute
-machine path.
+machine path. What a tool remembers about a checkout, such as a result it scored, is cache: it
+lives under the cache directory, keyed by the checkout's path, never inside the checkout.
 
 #### Scenario: Three directories redirect everything
 
@@ -143,7 +147,9 @@ machine path.
 A tool that restricts commands SHALL name one rule file as `qsm.guard` in `qsm.json`. The file
 SHALL export hook-kit rules that judge the command itself and assume no harness: the harness
 adapter is hook-kit's. A rule that needs the person's answer SHALL ask through the program named by
-`HOOK_KIT_ASKPASS` and deny when it is unset.
+`HOOK_KIT_ASKPASS` and deny when it is unset. The rule file resolves `@questi0nm4rk/hook-kit` from
+the tool's own `node_modules`: the tool declares it as a dependency at one exact version. Until
+hook-kit is released that dependency is a `link:` to its checkout.
 
 #### Scenario: The rule file builds into a guard
 
@@ -166,11 +172,14 @@ has a cause.
 
 ### Requirement: Contract 10, one TUI look across every tool
 
-Every TUI of a tool SHALL be built on the one TUI kit `init` injects: one library at one exact
-version, one palette, one key map (confirm, cancel, move, help), and one way to show a question
-with its options and the recommended one. Two painted bodies SHALL never touch: adjacent boxes and
-badges keep a gap. With `--frames` a TUI SHALL print each frame as plain text, so a frame can be
-captured and compared.
+Every TUI of a tool SHALL be built on the one TUI kit `init` injects, the file `lib/tui.ts`, on the
+library `@clack/core` at exactly `1.6.0`. The kit holds the palette as named roles (`title`,
+`accent`, `good`, `muted`), never a colour a tool picks itself; the key map (`↑`/`↓` or `j`/`k`
+move, space ticks, enter confirms, escape or `q` cancels, `?` shows the help); and the one way to
+show a question: the prompt, each option with its reason under it, the recommended option marked,
+the key map under them. Two painted bodies SHALL never touch: a badge keeps a gap from the label it
+follows. With `--frames` a TUI SHALL read its keys from stdin and print each frame as plain text,
+so a frame can be captured and compared.
 
 #### Scenario: A frame is captured
 
@@ -181,13 +190,14 @@ captured and compared.
 ### Requirement: Check compares the shipped tree against its reference tree
 
 `qsm-stack check` SHALL score every selected checker on two sides: the reference, a commit (`HEAD`
-by default, `--against <commit>` otherwise), and the shipped side, the index. An unstaged change
-and an untracked file are measured nowhere. A checker passes only when the shipped side has no more
-findings than the reference, in total, per file, and per finding (identified by rule and message,
-never by line). A side scored once is read from the result store by its content. `check` SHALL end
-`worse` when a measured checker is worse, `missing` when a checker's binary or config is absent,
-`blocked` when a checker could not be measured, and `ok` otherwise. A tree with no commit yet is a
-starting point: it is reported and never `worse`. A repository `init` never ran in ends `missing`.
+by default, `--against <commit>` otherwise), and the shipped side, the index. An unstaged change and
+an untracked file are measured nowhere. A checker passes only when the shipped side has no more
+findings than the reference, in total, per file, and per finding (identified by what its checker
+names it by, the rule or the message, never by its line). A side scored once is read from the result
+store by its content. `check` SHALL end `worse` when a measured checker is worse, `missing` when a
+checker's binary or config is absent, `blocked` when a checker could not be measured, and `ok`
+otherwise. A tree with no commit yet is a starting point: it is reported and never `worse`. A
+repository `init` never ran in ends `missing`.
 
 #### Scenario: A new finding is worse
 
@@ -212,8 +222,10 @@ starting point: it is reported and never `worse`. A repository `init` never ran 
 ### Requirement: Suppression comments are a checker, and their count cannot grow
 
 The registry SHALL hold a checker `suppressions` for every language: it counts the comments that
-silence another checker (`biome-ignore`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`,
-`noqa`, `type: ignore`, `shellcheck disable`, `#[allow(`, `nolint`). It is scored like every other
+silence another checker (`biome-ignore`, `eslint-disable`, `oxlint-disable`, `@ts-ignore`,
+`@ts-expect-error`, `noqa`, `type: ignore`, `shellcheck disable`, `#[allow(`, `nolint`). It reads
+one line at a time: a directive on a line of its own inside a block comment of several lines is
+not seen, and one inside a string is counted. It is scored like every other
 checker, so a file's count cannot rise above its reference. There is no allow syntax.
 
 #### Scenario: A new suppression is worse
@@ -256,13 +268,16 @@ absent.
 `init` SHALL be `questions(repo, answers)`, `plan(answers)` and `apply(plan)`. `questions` returns
 every question still open: an id, a kind (`one` or `many`), the options with a reason each, and the
 option detection recommends. It SHALL ask about every choice: the directory's use (a new project or
-an existing one), the languages, the profile, the harnesses that get wiring (Claude Code, T3 Code),
-whether the git hooks are installed, and, for every file `init` would write that exists with other
-content, what to do with it (`keep`, `replace`, `merge`). `plan` returns the list of actions.
-`apply` runs them and reports one result per action. The agent door is `init questions --json` and
-`init apply --answers <file>`. A missing answer SHALL be a `usage` outcome naming the question ids
-and SHALL never be a default. An answer outside a question's options, or for an unknown id, is
-`usage` too.
+an existing one), the languages, the profile, what a language's code runs on, the gates, the
+harnesses that get wiring (Claude Code, T3 Code, OpenCode, Pi), whether the git hooks are installed,
+and, for every file `init` would write that exists with other content, what to do with it: `keep`,
+`replace`, and `merge` where the file has a defined merge (a JSON object gains the keys it lacks, a
+`.gitignore` the lines it lacks). A question that depends on an earlier answer is asked once that
+answer is given, so `questions` is asked again until it returns none. `plan` returns the list of
+actions. `apply` runs them and reports one result per action. The agent door is
+`init questions --json` and `init apply --answers <file>`. A missing answer SHALL be a `usage`
+outcome naming the question ids and SHALL never be a default. An answer outside its question's
+options is `usage` too, and so is an id no question has, once no question is open.
 
 #### Scenario: A missing answer is named, not defaulted
 
@@ -271,8 +286,8 @@ and SHALL never be a default. An answer outside a question's options, or for an 
 
 #### Scenario: An existing file is a question
 
-- **WHEN** the directory holds a `biome.jsonc` that differs from the one `init` would write
-- **THEN** `init questions` SHALL hold a question `file:biome.jsonc` with the options `keep`,
+- **WHEN** the directory holds a `package.json` that differs from the one `init` would write
+- **THEN** `init questions` SHALL hold a question `file:package.json` with the options `keep`,
   `replace` and `merge`
 
 #### Scenario: A second run changes nothing
@@ -298,7 +313,8 @@ first commit and on an unchanged tree after it.
 ### Requirement: The git hooks run the gates and the guard keeps them in the loop
 
 `qsm-stack hook <pre-commit|pre-push>` SHALL run the comparison at that point: the index against
-`HEAD` at a commit, each pushed commit against what the remote holds at a push. Before the check at
+`HEAD` at a commit, and at a push the tip of each pushed ref against what the remote holds for
+it. Before the check at
 a commit it SHALL apply every checker's safe fix to staged files that carry no unstaged change. The
 guard, built by hook-kit from qsm-stack's one rule file, SHALL hold only rules that protect the
 checks. It SHALL deny `git commit` and `git push` with `--no-verify` or `-n` (commit), a

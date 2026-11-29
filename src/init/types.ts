@@ -1,0 +1,60 @@
+// What init's three steps hand each other. The question is the TUI kit's own shape, so the agent
+// door and the TUI door show the same thing.
+
+import type { TuiQuestion } from "../../lib/tui.ts";
+import type { GatesConfig } from "../engine/config.ts";
+import type { Language } from "../engine/registry.ts";
+
+export type Question = TuiQuestion;
+
+/** One answer: an option id for a question of kind `one`, a list of them for `many`. */
+export type Answer = string | readonly string[];
+
+/** The answers file: question id to answer. */
+export type Answers = Readonly<Record<string, Answer>>;
+
+/** Everything `questions` and `plan` know about the directory, read once at the edge. */
+export interface RepoFacts {
+  /** absolute path */
+  readonly dir: string;
+  /** the directory's own name: a new project's name and its binary's */
+  readonly name: string;
+  readonly git: boolean;
+  /** the languages its files are written in, the always-on ones left out */
+  readonly detected: readonly Language[];
+  /** how many source files of a detected language it holds */
+  readonly sources: number;
+  /** every file init could write that exists, by its path relative to `dir` */
+  readonly existing: Readonly<Record<string, string>>;
+  /** the gate selection an earlier init recorded */
+  readonly recorded: GatesConfig | null;
+  /** the harnesses whose directory this repository already has */
+  readonly harnesses: readonly string[];
+}
+
+interface ActionBase {
+  readonly id: string;
+  readonly dependsOn?: readonly string[];
+}
+
+/** One thing `apply` does. A file action carries the whole content, so the plan says everything
+ * that will be on disk. */
+export type Action =
+  | (ActionBase & { readonly kind: "git-init" })
+  | (ActionBase & {
+      readonly kind: "write";
+      readonly path: string;
+      readonly content: string;
+      /** `create` writes a file that is absent, `replace` and `merge` one that differs */
+      readonly how: "create" | "replace" | "merge";
+    })
+  | (ActionBase & { readonly kind: "keep"; readonly path: string; readonly same: boolean })
+  | (ActionBase & { readonly kind: "git-hooks" });
+
+export interface ActionResult {
+  readonly id: string;
+  readonly kind: Action["kind"];
+  readonly status: "created" | "replaced" | "merged" | "kept" | "unchanged" | "done" | "failed";
+  /** what a person must know beyond the status: a hook left for them to edit, a failure's cause */
+  readonly detail?: string;
+}
