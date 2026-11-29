@@ -7,7 +7,15 @@
 // `bun install`, and the built binaries: bun run build && bun run build:guard.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -240,6 +248,27 @@ hold(
   bare.exit === 4 && semgrep !== "",
   bare,
   semgrep,
+);
+
+// 8. a project under OpenCode: init writes the plugin entry and a guard that asks the person
+const opencode = join(root, "opencode-tool");
+mkdirSync(opencode);
+writeFileSync(answersFile, JSON.stringify({ ...answers, harnesses: ["opencode"] }));
+const wired = run(["qsm-stack", "init", "apply", opencode, "--answers", answersFile]);
+hold(
+  "init writes the OpenCode plugin entry",
+  wired.exit === 0 &&
+    readFileSync(join(opencode, "opencode.json"), "utf8").includes("adapters/opencode"),
+  wired,
+  lineWith(wired.stdout, "file:opencode.json"),
+);
+run(["bun", "install"], { cwd: opencode });
+const asking = run(["bun", "run", "build:guard"], { cwd: opencode });
+hold(
+  "its guard builds with the profile that asks",
+  asking.exit === 0 && existsSync(join(opencode, "dist/guard")),
+  asking,
+  lineWith(asking.stdout + asking.stderr, "strict-but-asks").slice(0, 200),
 );
 
 rmSync(root, { recursive: true, force: true });

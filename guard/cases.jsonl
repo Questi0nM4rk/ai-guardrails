@@ -17,7 +17,10 @@
 {"expect":"pass","command":"bun test"}
 {"expect":"deny","command":"git config --get core.hooksPath"}
 {"expect":"deny","command":"git config --get core.hooksPath /tmp/none"}
-{"expect":"deny","command":"printf '%s\\n' 'QSM_STACK_ALLOW=example'"}
+{"expect":"pass","command":"printf '%s\\n' 'QSM_STACK_ALLOW=example'"}
 {"expect":"deny","command":"/usr/bin/env QSM_STACK_ALLOW=1 git commit -m x"}
 {"expect":"deny","command":"sudo QSM_STACK_ALLOW=1 git push"}
 {"expect":"deny","command":"env -i QSM_STACK_ALLOW=1 git push"}
+{"expect":"deny","command":"sudo /usr/bin/env -u Y QSM_STACK_ALLOW=1 git commit -m x"}
+{"expect":"deny","command":"bash -c 'QSM_STACK_ALLOW=1 git commit -m x'"}
+{"expect":"pass","command":"env OTHER=1 QSM_STACK_ALLOWED=1 ls"}

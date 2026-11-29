@@ -67,6 +67,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isList(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 function parsedObject(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text);
@@ -76,7 +80,8 @@ function parsedObject(text: string): Record<string, unknown> | null {
   }
 }
 
-/** `theirs` with every key of `ours` it lacks, at every depth: what the project wrote stays. */
+/** `theirs` with every key of `ours` it lacks, at every depth, and every entry of a list of
+ * `ours` that the same list of `theirs` lacks: what the project wrote stays. */
 function mergedObject(
   theirs: Readonly<Record<string, unknown>>,
   ours: Readonly<Record<string, unknown>>,
@@ -88,6 +93,9 @@ function mergedObject(
       out[key] = value;
     } else if (isRecord(mine) && isRecord(value)) {
       out[key] = mergedObject(mine, value);
+    } else if (isList(mine) && isList(value)) {
+      const have = new Set(mine.map((one) => JSON.stringify(one)));
+      out[key] = [...mine, ...value.filter((one) => !have.has(JSON.stringify(one)))];
     }
   }
   return out;

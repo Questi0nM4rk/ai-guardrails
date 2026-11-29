@@ -9,12 +9,11 @@ import {
   cmd,
   createModule,
   custom,
-  type Decision,
   deny,
   type HookEvent,
+  setsVar,
   warning,
 } from "@questi0nm4rk/hook-kit";
-import { findAssignments, findCalls, parse, wordToLit } from "@questi0nm4rk/shell-ast";
 
 const LABEL = "[qsm-stack]";
 
@@ -23,26 +22,6 @@ const BY_THE_PERSON =
   'Send the person the exact command; they run it once themselves as QSM_STACK_ALLOW="<why>" <command>.';
 const SKIPS = `skips every gate of this repository. Fix what the gate names. ${BY_THE_PERSON}`;
 const NOT_AN_AGENTS = `QSM_STACK_ALLOW is the person's decision, never an agent's. ${BY_THE_PERSON}`;
-
-const ALLOW = "QSM_STACK_ALLOW";
-
-/** Denies a command that sets QSM_STACK_ALLOW, however it is set: as a prefix (`X=1 git commit`),
- * by `export X=1`, or as a word of the command, which is how `env X=1 git commit` carries it. */
-async function allowAssignment(event: HookEvent): Promise<Decision> {
-  const { command } = event.toolInput;
-  if (typeof command !== "string") {
-    return null;
-  }
-  const ast = await parse(command);
-  const assigned = findAssignments(ast).some((assignment) => assignment.name?.value === ALLOW);
-  // Any command may hand a NAME=value word on as a variable: env by any path, sudo, nice, xargs.
-  // So the word is refused wherever it stands; a command that only prints it is refused too,
-  // which is the cheaper mistake for a guard.
-  const asWord = findCalls(ast).some((call) =>
-    call.args.some((word) => wordToLit(word)?.startsWith(`${ALLOW}=`) === true),
-  );
-  return assigned || asWord ? deny(NOT_AN_AGENTS, LABEL) : null;
-}
 
 const keepTheHooks = createModule(
   {
@@ -63,7 +42,8 @@ const keepTheHooks = createModule(
       .argMatches(/^core\.hookspath$/i)
       // a read is refused too: a flag that reads cannot be told from one placed beside a write
       .deny(`git config core.hooksPath ${SKIPS}`, LABEL),
-    custom("qsm-stack-allow", allowAssignment),
+    // however it is set: as a prefix, by export, through env or sudo, inside bash -c
+    setsVar("QSM_STACK_ALLOW").deny(NOT_AN_AGENTS, LABEL),
   ],
 );
 

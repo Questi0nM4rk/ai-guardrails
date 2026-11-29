@@ -11,6 +11,7 @@ import {
   type LanguageInfo,
 } from "../engine/registry.ts";
 import { type Choices, mergeOf, wantedFiles } from "./files.ts";
+import { HARNESS_OPTIONS } from "./harness.ts";
 import type { Answer, Answers, Question, RepoFacts } from "./types.ts";
 
 const LANGUAGE_LABEL: Readonly<Record<string, string>> = {
@@ -116,16 +117,11 @@ const GIT_HOOKS: Question = {
 };
 
 function harnessesQuestion(repo: RepoFacts): Question {
-  const adds =
-    "adds the guard rule file and its build; register dist/guard in the harness yourself";
   return {
     id: "harnesses",
     kind: "many",
     prompt: "Which agent harnesses does this project run under?",
-    options: [
-      { id: "claude-code", label: "Claude Code", reason: adds },
-      { id: "t3-code", label: "T3 Code", reason: adds },
-    ],
+    options: HARNESS_OPTIONS,
     recommended: [...repo.harnesses],
   };
 }

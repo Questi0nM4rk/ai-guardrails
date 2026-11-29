@@ -8,9 +8,10 @@ import { fail, isRecord, messageOf, type Outcome, ok } from "../../lib/outcome.t
 import { QsmError } from "../../lib/qsm-error.ts";
 import { ask, askScripted, keysOf } from "../../lib/tui.ts";
 import { apply } from "./apply.ts";
+import { harnessNotes } from "./harness.ts";
 import { inspect } from "./inspect.ts";
 import { plan } from "./plan.ts";
-import { questions, wrongAnswers } from "./questions.ts";
+import { choicesOf, questions, wrongAnswers } from "./questions.ts";
 import type { ActionResult, Answer, Answers, Question, RepoFacts } from "./types.ts";
 
 function targetOf(dir: string | undefined): string {
@@ -89,10 +90,16 @@ function applyAnswers(repo: RepoFacts, answers: Answers): Outcome {
     return fail("usage", `no answer for: ${missing.join(", ")}`, { missing });
   }
   const results = apply(repo.dir, plan(repo, answers));
-  const text = results.map(describe).join("\n");
+  // what a chosen harness leaves to the person is said here, once, after the results
+  const notes = harnessNotes(choicesOf(answers).harnesses);
+  const text = [...results.map(describe), ...notes.map((note) => `note      ${note}`)].join("\n");
   return results.some((result) => result.status === "failed")
-    ? fail("failed", text, { results, next: "fix what the failed actions name, then run it again" })
-    : ok({ results }, text);
+    ? fail("failed", text, {
+        results,
+        notes,
+        next: "fix what the failed actions name, then run it again",
+      })
+    : ok({ results, notes }, text);
 }
 
 const initApply: Handler = (call) => {

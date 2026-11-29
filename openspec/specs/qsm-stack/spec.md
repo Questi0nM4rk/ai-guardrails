@@ -283,16 +283,15 @@ absent.
 every question still open: an id, a kind (`one` or `many`), the options with a reason each, and the
 option detection recommends. It SHALL ask about every choice: the directory's use (a new project or
 an existing one), the languages, the profile, what a language's code runs on, the gates, the
-harnesses the project runs under (Claude Code, T3 Code; OpenCode and Pi once the file each
-reads is known), whether the git hooks are installed,
-and, for every file `init` would write that exists with other content, what to do with it: `keep`,
-`replace`, and `merge` where the file has a defined merge (a JSON object gains the keys it lacks, a
-`.gitignore` the lines it lacks). A question that depends on an earlier answer is asked once that
-answer is given, so `questions` is asked again until it returns none. `plan` returns the list of
-actions. `apply` runs them and reports one result per action. The agent door is
-`init questions --json` and `init apply --answers <file>`. A missing answer SHALL be a `usage`
-outcome naming the question ids and SHALL never be a default. An answer outside its question's
-options is `usage` too, and so is an id no question has, once no question is open.
+harnesses the project runs under (Claude Code, T3 Code, OpenCode, and Pi marked unverified), whether
+the git hooks are installed, and, for every file `init` would write that exists with other content,
+what to do with it: `keep`, `replace`, and `merge` where the file has a defined merge (a JSON object
+gains the keys it lacks, a `.gitignore` the lines it lacks). A question that depends on an earlier
+answer is asked once that answer is given, so `questions` is asked again until it returns none.
+`plan` returns the list of actions. `apply` runs them and reports one result per action. The agent
+door is `init questions --json` and `init apply --answers <file>`. A missing answer SHALL be a
+`usage` outcome naming the question ids and SHALL never be a default. An answer outside its
+question's options is `usage` too, and so is an id no question has, once no question is open.
 
 #### Scenario: A missing answer is named, not defaulted
 
@@ -324,8 +323,11 @@ For a new project `init apply` SHALL write: the shared lib files, which the proj
 on; the TUI kit; a `qsm.json` with one binary and the verb `doctor`; the configs of the chosen
 languages and profile; the repository's gate selection; and, when chosen, the git hooks and the
 harness wiring. Harness wiring SHALL live in one named file per harness and SHALL be written only
-for a chosen harness. The created project SHALL build, and `qsm-stack check` SHALL pass on its
-first commit and on an unchanged tree after it.
+for a chosen harness: `opencode.json` for OpenCode, `.pi/extensions/hook-kit.ts` for Pi. Where a
+person is present to be asked (OpenCode, Pi) the project's guard is built with the profile that
+asks; elsewhere with the one that denies what it cannot verify. What a harness leaves to the person
+is said once in what `init apply` prints. The created project SHALL build, and `qsm-stack check`
+SHALL pass on its first commit and on an unchanged tree after it.
 
 #### Scenario: A new TypeScript CLI project passes
 

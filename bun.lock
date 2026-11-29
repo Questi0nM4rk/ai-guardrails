@@ -7,7 +7,6 @@
       "dependencies": {
         "@clack/core": "1.6.0",
         "@questi0nm4rk/hook-kit": "link:/home/qs_m4rk/.t3/worktrees/hook-kit/qsm-stack-beta-723e097e41e46bcc",
-        "@questi0nm4rk/shell-ast": "link:/home/qs_m4rk/.t3/worktrees/shell-ast/qsm-stack-beta-0ce529d0efd30b13",
       },
       "devDependencies": {
         "@types/bun": "1.4.4",
@@ -110,8 +109,6 @@
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.88.0", "", { "os": "win32", "cpu": "x64" }, "sha512-3Sz6rVWe8Dy+ufsXurFN1GX2dX43F/lQMSLelK9gFjiba7nHvLlqlhR5cHlWVnCpSqUY1hN9pyCX9XToe6ve6g=="],
 
     "@questi0nm4rk/hook-kit": ["@questi0nm4rk/hook-kit@link:../../hook-kit/qsm-stack-beta-723e097e41e46bcc", { "hasInstallScript": true, "bin": { "hook-kit": "./src/build/cli.ts" } }],
-
-    "@questi0nm4rk/shell-ast": ["@questi0nm4rk/shell-ast@link:../../shell-ast/qsm-stack-beta-0ce529d0efd30b13", {}],
 
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 

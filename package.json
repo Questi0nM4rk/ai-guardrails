@@ -22,8 +22,7 @@
   },
   "dependencies": {
     "@clack/core": "1.6.0",
-    "@questi0nm4rk/hook-kit": "link:/home/qs_m4rk/.t3/worktrees/hook-kit/qsm-stack-beta-723e097e41e46bcc",
-    "@questi0nm4rk/shell-ast": "link:/home/qs_m4rk/.t3/worktrees/shell-ast/qsm-stack-beta-0ce529d0efd30b13"
+    "@questi0nm4rk/hook-kit": "link:/home/qs_m4rk/.t3/worktrees/hook-kit/qsm-stack-beta-723e097e41e46bcc"
   },
   "devDependencies": {
     "@types/bun": "1.4.4",

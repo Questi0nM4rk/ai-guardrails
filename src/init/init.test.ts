@@ -182,3 +182,37 @@ test("the TUI asks the same questions and its answers file goes through init app
   expect(JSON.parse(readFileSync(answers, "utf8"))).toEqual({ ...FULL, "git-hooks": "install" });
   expect(existsSync(join(dir, "src/cli.ts"))).toBe(true);
 });
+
+test("OpenCode gets its plugin entry, merged into an opencode.json that exists, and a guard that asks", () => {
+  const dir = projectDir();
+  writeIn(dir, "opencode.json", '{ "theme": "dark", "plugins": [{ "package": "theirs" }] }\n');
+  const answers = { ...FULL, harnesses: ["opencode"] };
+
+  const asked = qsmStack(["init", "questions", dir, "--answers", answersFile(answers), "--json"]);
+  const applied = qsmStack([
+    "init",
+    "apply",
+    dir,
+    "--answers",
+    answersFile({ ...answers, "file:opencode.json": "merge" }),
+  ]);
+
+  expect(JSON.parse(asked.stdout)).toMatchObject({
+    data: { questions: [{ id: "file:opencode.json", recommended: ["merge"] }] },
+  });
+  expect(applied.exit).toBe(0);
+  expect(applied.stdout).toContain("opencode --auto approves every ask");
+  const config: unknown = JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8"));
+  expect(config).toEqual({
+    theme: "dark",
+    plugins: [
+      { package: "theirs" },
+      {
+        package: "./node_modules/@questi0nm4rk/hook-kit/adapters/opencode",
+        options: { guard: "dist/guard" },
+      },
+    ],
+  });
+  const pkg = readFileSync(join(dir, "package.json"), "utf8");
+  expect(pkg).toContain("--security strict-but-asks");
+});
