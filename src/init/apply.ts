@@ -5,13 +5,17 @@ import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
 import { installHooks } from "../engine/git-hooks.ts";
 import { git } from "../engine/gitref.ts";
+import type { HookPoint } from "../engine/registry.ts";
 import type { Action, ActionResult } from "./types.ts";
 
 const WROTE = { create: "created", replace: "replaced", merge: "merged" } as const;
 
 /** The git hooks written, and what the person must do for a hook init could not touch. */
-function installGitHooks(dir: string): Pick<ActionResult, "status" | "detail"> {
-  const actions = installHooks(dir);
+function installGitHooks(
+  dir: string,
+  points: readonly HookPoint[],
+): Pick<ActionResult, "status" | "detail"> {
+  const actions = installHooks(dir, points);
   const manual = actions.flatMap((action) =>
     action.kind === "manual"
       ? [`${action.path} was not touched, ${action.why}; add this line to it: ${action.line}`]
@@ -40,7 +44,7 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
     case "keep":
       return { status: action.same ? "unchanged" : "kept" };
     case "git-hooks":
-      return installGitHooks(dir);
+      return installGitHooks(dir, action.points);
     default:
       throw new Error(`unknown action '${String(action satisfies never)}'`);
   }

@@ -116,15 +116,15 @@ const GIT_HOOKS: Question = {
 };
 
 function harnessesQuestion(repo: RepoFacts): Question {
+  const adds =
+    "adds the guard rule file and its build; register dist/guard in the harness yourself";
   return {
     id: "harnesses",
     kind: "many",
-    prompt: "Which agent harnesses get the guard and the stop gate wired in?",
+    prompt: "Which agent harnesses does this project run under?",
     options: [
-      { id: "claude-code", label: "Claude Code", reason: "writes the hook registration it reads" },
-      { id: "t3-code", label: "T3 Code", reason: "runs Claude Code's harness, same registration" },
-      { id: "opencode", label: "OpenCode", reason: "hook-kit's adapter, proven on OpenCode 2.3.2" },
-      { id: "pi", label: "Pi", reason: "hook-kit's adapter, typed against Pi 1.7.0, unverified" },
+      { id: "claude-code", label: "Claude Code", reason: adds },
+      { id: "t3-code", label: "T3 Code", reason: adds },
     ],
     recommended: [...repo.harnesses],
   };
@@ -183,6 +183,16 @@ export function choicesOf(answers: Answers): Choices {
   };
 }
 
+const FILE_DECISIONS = [
+  { id: "keep", label: "Keep", reason: "the file stays as it is; the project owns it" },
+  { id: "replace", label: "Replace", reason: "init's file takes its place, whole" },
+];
+const MERGE = {
+  id: "merge",
+  label: "Merge",
+  reason: "the file keeps everything it has and gains what it lacks",
+};
+
 /** One question per file init wants that exists with other content. */
 function fileQuestions(repo: RepoFacts, choices: Choices): Question[] {
   return wantedFiles(repo, choices).flatMap((file): Question[] => {
@@ -196,26 +206,36 @@ function fileQuestions(repo: RepoFacts, choices: Choices): Question[] {
         id: `file:${file.path}`,
         kind: "one",
         prompt: `${file.path} exists and differs from the one init writes. What happens to it?`,
-        options: [
-          { id: "keep", label: "Keep", reason: "the file stays as it is; the project owns it" },
-          { id: "replace", label: "Replace", reason: "init's file takes its place, whole" },
-          ...(mergeable
-            ? [
-                {
-                  id: "merge",
-                  label: "Merge",
-                  reason: "the file keeps everything it has and gains what it lacks",
-                },
-              ]
-            : []),
-        ],
+        options: mergeable ? [...FILE_DECISIONS, MERGE] : FILE_DECISIONS,
         recommended: [mergeable ? "merge" : "keep"],
       },
     ];
   });
 }
 
-/** Every question that applies, answered or not, as far as the answers so far decide. */
+/** One question per git hook the project already has, when the hooks are to be installed. */
+function hookQuestions(repo: RepoFacts, choices: Choices): Question[] {
+  if (!choices.gitHooks) {
+    return [];
+  }
+  return repo.foreignHooks.map((point) => ({
+    id: `git-hook:${point}`,
+    kind: "one",
+    prompt: `This repository already has a ${point} hook. What happens to it?`,
+    options: [
+      {
+        id: "append",
+        label: "Add to it",
+        reason: "one marked block calling qsm-stack is added at its end; a backup is kept",
+      },
+      { id: "leave", label: "Leave it", reason: "the hook is not touched and no gate runs there" },
+    ],
+    recommended: ["append"],
+  }));
+}
+
+/** Every question that applies, answered or not, as far as the answers so far decide: a question
+ * that depends on an answer is asked as soon as that answer is given. */
 function asked(repo: RepoFacts, answers: Answers): Question[] {
   const first = [
     useQuestion(repo),
@@ -225,32 +245,82 @@ function asked(repo: RepoFacts, answers: Answers): Question[] {
     GIT_HOOKS,
     harnessesQuestion(repo),
   ];
-  if (!settled(first, answers)) {
-    return first;
-  }
-  const second = [...first, ...targetQuestions(listOf(answers["languages"]))];
+  const languages = first[1];
+  const targets =
+    languages !== undefined && isValid(languages, answers[languages.id])
+      ? targetQuestions(listOf(answers[languages.id]))
+      : [];
+  const second = [...first, ...targets];
   if (!settled(second, answers)) {
     return second;
   }
-  return [...second, ...fileQuestions(repo, choicesOf(answers))];
+  const choices = choicesOf(answers);
+  return [...second, ...fileQuestions(repo, choices), ...hookQuestions(repo, choices)];
 }
 
 /** The questions still open: the ones that apply and have no answer. */
 export function questions(repo: RepoFacts, answers: Answers): Question[] {
-  return asked(repo, answers).filter((question) => !(question.id in answers));
+  return asked(repo, answers).filter((question) => !Object.hasOwn(answers, question.id));
+}
+
+const NAME_START = "abcdefghijklmnopqrstuvwxyz0123456789";
+const NAME_REST = `${NAME_START}._-`;
+
+/** Whether a package, a binary and a shell word can all have this name. */
+function isProjectName(name: string): boolean {
+  return (
+    name !== "" &&
+    NAME_START.includes(name.charAt(0)) &&
+    name.split("").every((letter) => NAME_REST.includes(letter))
+  );
+}
+
+/** What the answers say together that no single question can refuse. */
+function wrongTogether(repo: RepoFacts, answers: Answers): string[] {
+  if (answers["use"] !== "new") {
+    return [];
+  }
+  return [
+    ...(Object.hasOwn(answers, "languages") && !listOf(answers["languages"]).includes("ts")
+      ? ["languages: a new project is a TypeScript CLI, so the list must hold ts"]
+      : []),
+    ...(isProjectName(repo.name)
+      ? []
+      : [
+          `use: a new project is named after its directory, and '${repo.name}' cannot be a package and binary name (lower case letters, digits, '.', '_', '-'); rename the directory`,
+        ]),
+  ];
+}
+
+/** A decision about a file or a hook that is no question now because nothing differs any more:
+ * the answers of a first run stay valid for the second. */
+function isSettledDecision(repo: RepoFacts, answers: Answers, id: string): boolean {
+  const answer = answers[id];
+  if (id.startsWith("git-hook:")) {
+    return answer === "append" || answer === "leave";
+  }
+  if (!id.startsWith("file:") || typeof answer !== "string") {
+    return false;
+  }
+  const path = id.slice("file:".length);
+  const wanted = wantedFiles(repo, choicesOf(answers)).some((file) => file.path === path);
+  return wanted && [...FILE_DECISIONS, MERGE].some((option) => option.id === answer);
 }
 
 /** What is wrong with the answers given, one line each: a value that is not one of its
- * question's options, and, once no question is open, an id no question has. While a question is
- * open an unknown id is not judged: a later question exists only after the earlier answers. */
+ * question's options, answers that contradict each other, and, once no question is open, an id
+ * no question has. While a question is open an unknown id is not judged: a later question exists
+ * only after the earlier answers. */
 export function wrongAnswers(repo: RepoFacts, answers: Answers): string[] {
   const applying = asked(repo, answers);
   const byId = new Map(applying.map((question) => [question.id, question]));
-  const complete = applying.every((question) => question.id in answers);
-  return Object.entries(answers).flatMap(([id, answer]) => {
+  const complete = applying.every((question) => Object.hasOwn(answers, question.id));
+  const each = Object.entries(answers).flatMap(([id, answer]) => {
     const question = byId.get(id);
     if (question === undefined) {
-      return complete ? [`${id}: no question has this id`] : [];
+      return complete && !isSettledDecision(repo, answers, id)
+        ? [`${id}: no question has this id`]
+        : [];
     }
     if (isValid(question, answer)) {
       return [];
@@ -262,4 +332,5 @@ export function wrongAnswers(repo: RepoFacts, answers: Answers): string[] {
         : `${id}: must be a list holding only ${ids}`,
     ];
   });
+  return [...each, ...wrongTogether(repo, answers)];
 }

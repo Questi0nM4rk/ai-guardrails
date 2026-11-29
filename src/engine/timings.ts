@@ -2,6 +2,7 @@
 // last runs are kept under `.qsm-stack/timings/<point>.jsonl` so doctor can name a checker that is
 // slow every time.
 
+import { mkdirSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomic } from "../../lib/fs.ts";
@@ -90,6 +91,7 @@ function recordTimings(root: string, point: Point, timings: readonly Timing[]): 
   const lines = kept.map(({ checker, ms, at: ran }) =>
     JSON.stringify({ checker, ms: Math.round(ms), at: ran }),
   );
+  mkdirSync(cacheDir(root, "timings"), { recursive: true });
   writeAtomic(timingsPath(root, point), `${lines.join("\n")}\n`);
 }
 

@@ -134,7 +134,33 @@
             "description": "a file to scan"
           }
         ]
+      },
+      "qsm-stack session": {
+        "description": "Record where a session starts, or compare what is staged against that commit when it stops (what the guard's session rules call; exit 3 = worse)",
+        "args": [
+          {
+            "name": "action",
+            "type": "string",
+            "positional": true,
+            "required": true,
+            "choices": ["start", "stop"],
+            "description": "start records HEAD for the session; stop compares against it"
+          },
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "a path inside the repository (defaults to cwd)"
+          },
+          {
+            "name": "session",
+            "type": "string",
+            "required": true,
+            "description": "the session id the harness gave the event"
+          }
+        ]
       }
-    }
+    },
+    "guard": "guard/rules.ts"
   }
 }

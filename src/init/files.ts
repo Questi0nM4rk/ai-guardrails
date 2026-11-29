@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
+import { harnessFiles } from "./harness.ts";
 import { KIT_DATA } from "./kit-data.ts";
 import { projectFiles } from "./project.ts";
 import type { RepoFacts } from "./types.ts";
@@ -28,9 +29,10 @@ export interface WantedFile {
 /** gitleaks with its own rule set: the config the secrets gate needs to run at all. */
 const GITLEAKS = "[extend]\nuseDefault = true\n";
 
-/** Every file init wants, in the order it writes them; a later file of the same path wins. */
+/** Every file init wants, in the order it writes them. */
 export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
-  const hooks = choices.gitHooks ? [...choices.gates] : [];
+  // the gates are the project's selection whether or not a git hook calls them
+  const hooks = [...choices.gates];
   const gates = gatesConfigText({
     hooks: { "pre-commit": hooks, "pre-push": hooks },
     languages: [...choices.languages],
@@ -44,10 +46,21 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     ...profileFiles(choices.profile, ["docs", "multi", ...choices.languages], choices.targets).map(
       ({ file, content }) => ({ path: file, content }),
     ),
+    ...harnessFiles(choices.harnesses),
     ...(choices.gates.includes("secrets") ? [{ path: ".gitleaks.toml", content: GITLEAKS }] : []),
     { path: ".qsm-stack/gates.json", content: gates },
   ];
-  return [...new Map(files.map((file) => [file.path, file])).values()];
+  // two sources of one path become one file: the later is merged into the earlier where the file
+  // has a merge, and replaces it where it has none
+  const byPath = new Map<string, string>();
+  for (const { path, content } of files) {
+    const earlier = byPath.get(path);
+    byPath.set(
+      path,
+      earlier === undefined ? content : (mergeOf(path, earlier, content) ?? content),
+    );
+  }
+  return [...byPath].map(([path, content]) => ({ path, content }));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -3,7 +3,7 @@
 
 import type { TuiQuestion } from "../../lib/tui.ts";
 import type { GatesConfig } from "../engine/config.ts";
-import type { Language } from "../engine/registry.ts";
+import type { HookPoint, Language } from "../engine/registry.ts";
 
 export type Question = TuiQuestion;
 
@@ -30,6 +30,8 @@ export interface RepoFacts {
   readonly recorded: GatesConfig | null;
   /** the harnesses whose directory this repository already has */
   readonly harnesses: readonly string[];
+  /** the git hook points that already hold a hook of the project's own */
+  readonly foreignHooks: readonly HookPoint[];
 }
 
 interface ActionBase {
@@ -49,7 +51,7 @@ export type Action =
       readonly how: "create" | "replace" | "merge";
     })
   | (ActionBase & { readonly kind: "keep"; readonly path: string; readonly same: boolean })
-  | (ActionBase & { readonly kind: "git-hooks" });
+  | (ActionBase & { readonly kind: "git-hooks"; readonly points: readonly HookPoint[] });
 
 export interface ActionResult {
   readonly id: string;

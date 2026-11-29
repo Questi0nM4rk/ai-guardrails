@@ -17,7 +17,7 @@ const PACKAGE = (name: string): string => `{
   "scripts": {
     "build": "bun build src/cli.ts --compile --outfile dist/${name}",
     "test": "bun test",
-    "lint": "oxlint --deny-warnings && oxfmt --check lib src",
+    "lint": "oxlint --deny-warnings && oxfmt --check .",
     "typecheck": "bun check --no-pretty"
   },
   "dependencies": {
@@ -44,7 +44,7 @@ const TSCONFIG = `{
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["lib/**/*.ts", "src/**/*.ts"],
+  "include": ["lib/**/*.ts", "src/**/*.ts", "guard/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }
 `;

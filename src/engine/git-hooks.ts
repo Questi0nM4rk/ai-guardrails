@@ -95,6 +95,18 @@ function refreshOwnHook(name: HookPoint, path: string): HookAction {
   return { hook: name, kind: "written", path };
 }
 
+/** The hook points where the repository already has a hook that is not ours and does not call
+ * us: the hooks an install would add a block to. */
+export function foreignHooks(repoRoot: string): HookPoint[] {
+  const dir = hooksDir(repoRoot);
+  return HOOK_POINTS.filter((name) => {
+    const path = join(dir, name);
+    return (
+      existsSync(path) && !isOurs(path) && !readFileSync(path, "utf8").includes(hookCallLine(name))
+    );
+  });
+}
+
 /** Writes our hooks into the repository, adding to an existing one rather than replacing it. */
 export function installHooks(
   repoRoot: string,

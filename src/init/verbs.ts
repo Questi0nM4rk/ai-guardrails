@@ -3,7 +3,7 @@
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { flagArg, type Handler, optionalString, readStdin } from "../../lib/cli-base.ts";
+import { flagArg, type Handler, optionalString, processIo, readStdin } from "../../lib/cli-base.ts";
 import { fail, isRecord, messageOf, type Outcome, ok } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { ask, askScripted, keysOf } from "../../lib/tui.ts";
@@ -11,7 +11,7 @@ import { apply } from "./apply.ts";
 import { inspect } from "./inspect.ts";
 import { plan } from "./plan.ts";
 import { questions, wrongAnswers } from "./questions.ts";
-import type { ActionResult, Answer, Answers, RepoFacts } from "./types.ts";
+import type { ActionResult, Answer, Answers, Question, RepoFacts } from "./types.ts";
 
 function targetOf(dir: string | undefined): string {
   const target = resolve(dir ?? ".");
@@ -36,14 +36,16 @@ function readAnswers(file: string): Answers {
   if (!isRecord(parsed)) {
     throw new QsmError("usage", `${file}: must hold one JSON object, question id to answer`);
   }
-  const answers: Record<string, Answer> = {};
-  for (const [id, value] of Object.entries(parsed)) {
-    if (!isAnswer(value)) {
-      throw new QsmError("usage", `${file}: ${id}: must be a string or a list of strings`);
-    }
-    answers[id] = value;
-  }
-  return answers;
+  // read entry by entry into a fresh object: every key of the file is an answer to judge, a key
+  // such as `__proto__` included
+  return Object.fromEntries(
+    Object.entries(parsed).map(([id, value]): [string, Answer] => {
+      if (!isAnswer(value)) {
+        throw new QsmError("usage", `${file}: ${id}: must be a string or a list of strings`);
+      }
+      return [id, value];
+    }),
+  );
 }
 
 /** A usage outcome when an answer is wrong: each one named with what it must be. */
@@ -105,20 +107,28 @@ const CANCELLED = fail("failed", "cancelled: nothing was written", {
   next: "run qsm-stack init again, or answer through qsm-stack init questions and init apply",
 });
 
-/** A captured frame, printed as plain text with a blank line after it. */
-function printFrame(plain: string): void {
-  process.stdout.write(`${plain}\n\n`);
+/** One question asked with scripted keys: its frames are printed as plain text, and keys that
+ * end before the answer are a wrong call, not a cancel. */
+async function askCaptured(question: Question, keys: string[]): Promise<string[] | null> {
+  const frames: string[] = [];
+  const picked = await askScripted(question, keys, (plain) => {
+    frames.push(`${plain}\n\n`);
+  });
+  await processIo.stdout(frames.join(""));
+  if (picked === null && keys.length === 0) {
+    throw new QsmError("usage", `the keys on stdin ended before ${question.id} was answered`);
+  }
+  return picked;
 }
 
 /** Asks every open question in turn, each batch again until none is open; null on a cancel.
- * With `script`, the keys come from it and each frame is printed as plain text: a capture. */
+ * With `script`, the keys come from it: a capture. */
 async function askAll(repo: RepoFacts, script: string | null): Promise<Answers | null> {
   const keys = script === null ? null : keysOf(script);
   const answers: Record<string, Answer> = {};
   for (let open = questions(repo, answers); open.length > 0; open = questions(repo, answers)) {
     for (const question of open) {
-      const picked =
-        keys === null ? await ask(question) : await askScripted(question, keys, printFrame);
+      const picked = keys === null ? await ask(question) : await askCaptured(question, keys);
       if (picked === null) {
         return null;
       }
@@ -126,6 +136,16 @@ async function askAll(repo: RepoFacts, script: string | null): Promise<Answers |
     }
   }
   return answers;
+}
+
+/** Where the TUI writes its answers: the path given, or the project's own. A file that is there
+ * and is no answers file is never written over. */
+function answersTarget(given: string | undefined, dir: string): string {
+  const file = given ?? join(dir, ".qsm-stack", "answers.json");
+  if (existsSync(file)) {
+    readAnswers(file);
+  }
+  return file;
 }
 
 const initTui: Handler = async (call) => {
@@ -137,11 +157,11 @@ const initTui: Handler = async (call) => {
     );
   }
   const repo = inspect(targetOf(optionalString(call, "dir")));
+  const file = answersTarget(optionalString(call, "answers"), repo.dir);
   const answers = await askAll(repo, frames ? await readStdin() : null);
   if (answers === null) {
     return CANCELLED;
   }
-  const file = optionalString(call, "answers") ?? join(repo.dir, ".qsm-stack", "answers.json");
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(answers, null, 2)}\n`);
   // the same answers file, through the same step the agent door takes

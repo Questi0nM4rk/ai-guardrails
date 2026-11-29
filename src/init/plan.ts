@@ -1,6 +1,7 @@
 // init, step two: the answers as a list of actions. Pure: it writes nothing, and the plan names
 // every file that will be on disk with its whole content.
 
+import { HOOK_POINTS } from "../engine/registry.ts";
 import { mergeOf, wantedFiles } from "./files.ts";
 import { choicesOf } from "./questions.ts";
 import { inDependencyOrder } from "./runner.ts";
@@ -39,8 +40,17 @@ export function plan(repo: RepoFacts, answers: Answers): Action[] {
   const files = wantedFiles(repo, choices).map((file) =>
     fileAction(file.path, file.content, repo.existing[file.path], answers[`file:${file.path}`]),
   );
+  // a hook the project already has is added to only where the answer says so
+  const points = HOOK_POINTS.filter((point) => answers[`git-hook:${point}`] !== "leave");
   const hooks: Action[] = choices.gitHooks
-    ? [{ id: "git-hooks", kind: "git-hooks", dependsOn: repository.map((action) => action.id) }]
+    ? [
+        {
+          id: "git-hooks",
+          kind: "git-hooks",
+          points,
+          dependsOn: repository.map((action) => action.id),
+        },
+      ]
     : [];
   return inDependencyOrder([...repository, ...files, ...hooks]);
 }

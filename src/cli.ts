@@ -35,8 +35,9 @@ import { resolveRef } from "./engine/gitref.ts";
 import { HOOK_POINTS, type HookPoint, REGISTRY } from "./engine/registry.ts";
 import { suppressionReport } from "./engine/suppressions.ts";
 import { slowCheckers } from "./engine/timings.ts";
-import { sweepScratch } from "./engine/tree.ts";
+import { inOwnTemp, sweepScratch } from "./engine/tree.ts";
 import { initHandlers } from "./init/verbs.ts";
+import { sessionHandlers } from "./session.ts";
 
 const manifest = parseManifest(manifestJson, "qsm-stack/qsm.json");
 
@@ -203,13 +204,26 @@ const hook: Handler = async (call) => {
 
 const suppressions: Handler = (call) => ok(undefined, suppressionReport(stringList(call, "file")));
 
-const handlers = { ...initHandlers, check, doctor, hook, suppressions };
+const handlers = { ...initHandlers, ...sessionHandlers, check, doctor, hook, suppressions };
+
+/** One run around a handler: first what a killed run left is removed, then the handler works in
+ * a temp directory of its own, and last what it left running is ended. A failure in any of the
+ * three is the run's outcome, as a failure of the handler is. */
+function asRun(handler: Handler): Handler {
+  return async (call) => {
+    reapOrphaned("qsm-stack");
+    sweepScratch();
+    try {
+      return await inOwnTemp(() => handler(call));
+    } finally {
+      reapOwned("qsm-stack");
+    }
+  };
+}
 
 if (import.meta.main) {
-  // what a run that was killed left, first; what this run left, last
-  reapOrphaned("qsm-stack");
-  sweepScratch();
-  const exit = await runCli(manifest, "qsm-stack", handlers);
-  reapOwned("qsm-stack");
-  process.exit(exit);
+  const runs = Object.fromEntries(
+    Object.entries(handlers).map(([verb, handler]) => [verb, asRun(handler)]),
+  );
+  process.exit(await runCli(manifest, "qsm-stack", runs));
 }

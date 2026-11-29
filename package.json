@@ -2,7 +2,6 @@
   "name": "qsm-stack",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "license": "MPL-2.0",
   "repository": {
     "type": "git",
@@ -11,15 +10,19 @@
   "bin": {
     "qsm-stack": "./dist/qsm-stack"
   },
+  "type": "module",
   "scripts": {
     "build": "bun scripts/generate-profiles-data.ts && bun scripts/generate-rules-data.ts && bun scripts/generate-kit-data.ts && bun build src/cli.ts --compile --outfile dist/qsm-stack",
+    "build:guard": "bun node_modules/@questi0nm4rk/hook-kit/src/build/cli.ts build guard/rules.ts --out dist/qsm-stack-guard --adapter cc-tools --security strict-deny",
     "test": "bun test",
     "lint": "oxlint --deny-warnings && oxfmt --check lib src scripts",
     "lint:fix": "oxlint --fix && oxfmt lib src scripts",
     "typecheck": "bun check --no-pretty"
   },
   "dependencies": {
-    "@clack/core": "1.6.0"
+    "@clack/core": "1.6.0",
+    "@questi0nm4rk/hook-kit": "link:/home/qs_m4rk/.t3/worktrees/hook-kit/qsm-stack-beta-723e097e41e46bcc",
+    "@questi0nm4rk/shell-ast": "link:/home/qs_m4rk/.t3/worktrees/shell-ast/qsm-stack-beta-0ce529d0efd30b13"
   },
   "devDependencies": {
     "@types/bun": "1.4.4",

@@ -9,6 +9,9 @@
   // used, not dead.
   // lib/ is the kit the project builds on: its exports are a surface, used
   // here or not.
-  "entry": ["src/cli.ts", "scripts/*.ts", "**/*.test.ts", "lib/**/*.ts"],
-  "project": ["lib/**/*.ts", "src/**/*.ts", "scripts/**/*.ts"],
+  "entry": ["src/cli.ts", "scripts/*.ts", "guard/*.ts", "**/*.test.ts", "lib/**/*.ts"],
+  "project": ["lib/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "guard/**/*.ts"],
+  // qsm-stack is on PATH, not a package dependency: the guard's session rules
+  // call it by name.
+  "ignoreBinaries": ["qsm-stack"],
 }

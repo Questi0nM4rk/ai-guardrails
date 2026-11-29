@@ -4,7 +4,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Glob } from "bun";
-import { gitPaths, isStackRepo, languagesIn, readGatesConfig } from "../engine/config.ts";
+import { QsmError } from "../../lib/qsm-error.ts";
+import {
+  type GatesConfig,
+  gitPaths,
+  isStackRepo,
+  languagesIn,
+  readGatesConfig,
+} from "../engine/config.ts";
+import { foreignHooks } from "../engine/git-hooks.ts";
 import { PROFILE_DATA } from "../engine/profiles-data.ts";
 import { KIT_DATA } from "./kit-data.ts";
 import { projectFiles } from "./project.ts";
@@ -42,6 +50,22 @@ function candidatePaths(name: string): string[] {
   ];
 }
 
+/** The gate selection an earlier init recorded. A file that cannot be read as one is no record:
+ * it is then an existing file that differs, which is a question, not a failure of init. */
+function recordedGates(dir: string): GatesConfig | null {
+  if (!isStackRepo(dir)) {
+    return null;
+  }
+  try {
+    return readGatesConfig(dir);
+  } catch (cause) {
+    if (cause instanceof QsmError) {
+      return null;
+    }
+    throw cause;
+  }
+}
+
 /** The facts of `target`, read once. */
 export function inspect(target: string): RepoFacts {
   const dir = resolve(target);
@@ -64,7 +88,8 @@ export function inspect(target: string): RepoFacts {
     detected,
     sources: sources.length,
     existing,
-    recorded: isStackRepo(dir) ? readGatesConfig(dir) : null,
+    recorded: recordedGates(dir),
     harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],
+    foreignHooks: git ? foreignHooks(dir) : [],
   };
 }

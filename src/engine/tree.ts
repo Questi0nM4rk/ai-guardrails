@@ -24,6 +24,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isAlive } from "../../lib/detach.ts";
+import { QsmError } from "../../lib/qsm-error.ts";
 import { git, type GitRun, scratchEnv } from "./gitref.ts";
 import { arrayOf, recordOf, str } from "./json.ts";
 
@@ -37,6 +38,11 @@ const SCRATCH_ENTRY = /^qsm-stack-[a-z]+-(\d+)-/;
 /** Removes every scratch entry of a run that is no longer alive, naming each on stderr. */
 export function sweepScratch(): void {
   const parent = tmpdir();
+  if (!existsSync(parent)) {
+    throw new QsmError("missing", `the temp directory ${parent} does not exist`, {
+      next: "create it, or point TMPDIR at a directory that exists",
+    });
+  }
   for (const entry of readdirSync(parent)) {
     const pid = SCRATCH_ENTRY.exec(entry)?.[1];
     if (pid !== undefined && !isAlive(Number(pid))) {
@@ -164,6 +170,27 @@ function gitIndexInto(dir: string): void {
 /**
  * Hands `fn` a fresh scratch directory under `prefix` and removes it afterward, whatever `fn` did.
  */
+/**
+ * Runs `fn` with TMPDIR pointing at a directory of this run alone, removed when it settles: the
+ * scratch trees and whatever a checker leaves in its temp directory go with it, so the temp
+ * directory holds the same entries after the run as before.
+ */
+export function inOwnTemp<T>(fn: () => Promise<T> | T): Promise<T> {
+  return withScratchDir("qsm-stack-run-", async (dir) => {
+    const outer = process.env["TMPDIR"];
+    process.env["TMPDIR"] = dir;
+    try {
+      return await fn();
+    } finally {
+      if (outer === undefined) {
+        delete process.env["TMPDIR"];
+      } else {
+        process.env["TMPDIR"] = outer;
+      }
+    }
+  });
+}
+
 export async function withScratchDir<T>(
   prefix: string,
   fn: (dir: string) => Promise<T> | T,

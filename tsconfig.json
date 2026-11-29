@@ -9,6 +9,6 @@
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["lib/**/*.ts", "src/**/*.ts", "scripts/**/*.ts"],
+  "include": ["lib/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "guard/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

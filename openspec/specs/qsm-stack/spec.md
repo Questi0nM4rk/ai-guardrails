@@ -110,10 +110,15 @@ what is present from `PATH` and from the files of the project. It SHALL end `ok`
 prerequisite is present, else `missing`, with one row per prerequisite in `data` saying whether it
 is present and how to install it.
 
-#### Scenario: Doctor with an empty PATH
+#### Scenario: Doctor with a prerequisite absent
 
-- **WHEN** `doctor --json` runs with a `PATH` that holds only the binary
+- **WHEN** `doctor --json` runs and one of the tool's prerequisites is absent
 - **THEN** it SHALL exit 4 with `code` `missing`, and `data` SHALL name each absent prerequisite
+
+#### Scenario: Doctor of a tool that needs nothing
+
+- **WHEN** `doctor --json` runs for a tool with no prerequisite
+- **THEN** it SHALL exit 0 with `code` `ok`
 
 ### Requirement: Contract 6, a run leaves no process and no temp entry
 
@@ -259,7 +264,8 @@ absent.
 
 #### Scenario: A missing checker is named
 
-- **WHEN** `oxlint` is not on `PATH` in a TypeScript project
+- **WHEN** `oxlint` is neither in the project's `node_modules/.bin` nor on `PATH` in a TypeScript
+  project
 - **THEN** `doctor --json` SHALL exit 4 and `data.checks` SHALL hold the row
   `{"check":"oxlint","present":false,…}` with its install line
 
@@ -269,7 +275,8 @@ absent.
 every question still open: an id, a kind (`one` or `many`), the options with a reason each, and the
 option detection recommends. It SHALL ask about every choice: the directory's use (a new project or
 an existing one), the languages, the profile, what a language's code runs on, the gates, the
-harnesses that get wiring (Claude Code, T3 Code, OpenCode, Pi), whether the git hooks are installed,
+harnesses the project runs under (Claude Code, T3 Code; OpenCode and Pi once the file each
+reads is known), whether the git hooks are installed,
 and, for every file `init` would write that exists with other content, what to do with it: `keep`,
 `replace`, and `merge` where the file has a defined merge (a JSON object gains the keys it lacks, a
 `.gitignore` the lines it lacks). A question that depends on an earlier answer is asked once that
@@ -290,10 +297,18 @@ options is `usage` too, and so is an id no question has, once no question is ope
 - **THEN** `init questions` SHALL hold a question `file:package.json` with the options `keep`,
   `replace` and `merge`
 
+#### Scenario: An existing git hook is a question
+
+- **WHEN** the repository has a `pre-commit` hook of its own and the answer `git-hooks` is
+  `install`
+- **THEN** `init questions` SHALL hold a question `git-hook:pre-commit` with the options `append`
+  and `leave`, and `leave` SHALL leave the hook's bytes as they were
+
 #### Scenario: A second run changes nothing
 
 - **WHEN** `init apply` runs twice with the same answers
-- **THEN** the second run SHALL report every action as unchanged
+- **THEN** the second run SHALL exit 0 and report every action as `unchanged` or `kept`: nothing
+  is created, replaced or merged
 
 ### Requirement: Init creates a project that keeps the contracts
 
@@ -318,7 +333,9 @@ it. Before the check at
 a commit it SHALL apply every checker's safe fix to staged files that carry no unstaged change. The
 guard, built by hook-kit from qsm-stack's one rule file, SHALL hold only rules that protect the
 checks. It SHALL deny `git commit` and `git push` with `--no-verify` or `-n` (commit), a
-`core.hooksPath` override, an agent's `QSM_STACK_ALLOW`, and any command its parser cannot read.
+`core.hooksPath` override (`git -c` or `git config`), a command that sets `QSM_STACK_ALLOW` (as a
+prefix, by `export`, or through `env`), and any command its parser cannot read or whose name is
+not a literal.
 
 #### Scenario: A bypass is denied
 
@@ -332,10 +349,12 @@ checks. It SHALL deny `git commit` and `git push` with `--no-verify` or `-n` (co
 
 ### Requirement: The session-stop gate blocks a worsened tree, capped
 
-The stop gate SHALL be reached through a hook-kit Stop rule. It compares the index against the
-commit the session started at. When a measured checker is worse it SHALL block the stop and name
-the checker and the findings, at most 3 times per session; a missing or unmeasured checker is a
-warning there and never a block.
+The stop gate SHALL be reached through a hook-kit Stop rule, which calls `qsm-stack session stop`. A
+SessionStart rule calls `qsm-stack session start`, which records `HEAD` as the commit the session
+started at. The stop gate compares the index against that commit; a session with no recorded start
+records it at its first stop and compares nothing then. When a measured checker is worse it SHALL
+block the stop and name the checker and the findings, at most 3 times per session; a missing or
+unmeasured checker is a warning there and never a block.
 
 #### Scenario: A worse tree blocks the stop
 
