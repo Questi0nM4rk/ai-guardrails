@@ -1,8 +1,8 @@
 // The file helpers every tool needs: an atomic write, an exclusive lock on a descriptor, and a
-// line on stderr that is written before the call returns.
+// line on stderr.
 import { dlopen, FFIType } from "bun:ffi";
 import { randomUUID } from "node:crypto";
-import { renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { renameSync, rmSync, writeFileSync } from "node:fs";
 
 /** Writes `text` (or bytes) to `path` through a tmp file and a rename, so a reader never sees half a file,
  * even with two runs writing the same path; a failed rename removes the tmp file. */
@@ -37,23 +37,29 @@ export function tryFlock(fd: number): boolean {
   return flock(fd, LOCK_EX_NB) === 0;
 }
 
-const STDERR = 2;
+// The lines still on their way to stderr. A stream write returns at once and finishes later, and
+// what is still pending when the process exits is lost, so each write is kept until the stream
+// says it is done with it.
+const pending = new Set<Promise<void>>();
 
 /**
- * Writes `line` and a newline to stderr and returns only when all of it is written. A stream
- * write returns at once and finishes later, so behind a pipe that is full the text is lost when
- * the process exits right after; this one waits for the pipe instead. A pipe that is set not to
- * wait answers EAGAIN, and the write is tried again until the reader has made room.
+ * One line on stderr, through the process's stream: it never blocks and never throws, whatever
+ * the reader does. A tool waits for `said()` before it exits; `runCli` does, at the one place a
+ * result is printed and the process ends.
  */
 export function say(line: string): void {
-  const bytes = Buffer.from(`${line}\n`);
-  for (let at = 0; at < bytes.length;) {
-    try {
-      at += writeSync(STDERR, bytes, at);
-    } catch (cause) {
-      if (!(cause instanceof Error && "code" in cause && cause.code === "EAGAIN")) {
-        throw cause;
-      }
-    }
-  }
+  const written = new Promise<void>((resolve) => {
+    // the callback comes when the line has left the process, or when it cannot (the reader is
+    // gone): either way nothing is left to wait for
+    process.stderr.write(`${line}\n`, () => {
+      resolve();
+    });
+  });
+  pending.add(written);
+  void written.then(() => pending.delete(written));
+}
+
+/** Resolves when every line `say` took so far has left the process. */
+export async function said(): Promise<void> {
+  await Promise.all(pending);
 }

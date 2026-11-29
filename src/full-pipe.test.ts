@@ -9,7 +9,8 @@ import { sandboxDir } from "../lib/fixtures/sandbox.ts";
 
 const BINARY = resolve(import.meta.dir, "../dist/qsm-stack");
 
-/** 64 KiB: what a Linux pipe holds before a write to it has to wait. */
+/** 64 KiB: what a Linux pipe holds by default before a write to it has to wait. With a smaller
+ * pipe the filler itself waits for the reader and these tests prove nothing. */
 const PIPE_BYTES = 65_536;
 
 /** Runs `script` under sh and returns what the reader at the end of its pipe got, zeros removed. */
@@ -75,5 +76,18 @@ test("a full stderr pipe still gets the report lines and the outcome line", asyn
   );
 
   expect(out).toContain("usage: unknown commit 'no-such-commit'");
-  expect(unchanged.out).toContain("[qsm-stack] nothing differs between the two sides");
+  // every report line, in the order the program wrote them
+  const sets = unchanged.out.indexOf("[qsm-stack] file sets:");
+  const verdict = unchanged.out.indexOf("[qsm-stack] nothing differs between the two sides");
+  expect(sets).toBeGreaterThanOrEqual(0);
+  expect(verdict).toBeGreaterThan(sets);
+});
+
+test("a reader of stderr that is gone does not turn a passing check into a failure", async () => {
+  const dir = committedProject();
+
+  // stdout goes to the test through descriptor 3; stderr goes to `true`, which exits at once
+  const { out } = await sh('exec 3>&1; "$QSM_STACK" check --json 2>&1 1>&3 | true', dir);
+
+  expect(JSON.parse(out)).toMatchObject({ code: "ok", exit: 0 });
 });

@@ -9,6 +9,7 @@ import {
   renderText,
   UsageError,
 } from "./outcome.ts";
+import { said } from "./fs.ts";
 import { fromThrown } from "./qsm-error.ts";
 import {
   type CommandArg,
@@ -445,6 +446,9 @@ export const processIo: CliIo = {
 };
 
 async function emit(outcome: Outcome, json: boolean, io: CliIo): Promise<number> {
+  // the report lines a verb said are out before its result: a line still pending at the exit is
+  // lost, and the result belongs after the lines that lead to it
+  await said();
   if (json) {
     await io.stdout(renderJson(outcome));
   } else {
@@ -484,6 +488,7 @@ async function respondUsage(
   json: boolean,
   io: CliIo,
 ): Promise<number> {
+  await said();
   await io.stderr(`usage: ${outcome.message ?? ""}\n\n${help}`);
   return json ? emit(outcome, true, io) : exitOf("usage");
 }
