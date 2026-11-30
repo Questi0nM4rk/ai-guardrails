@@ -41,11 +41,12 @@ export interface TuiOption {
 
 export interface TuiQuestion {
   readonly id: string;
-  /** `one` takes exactly one option, `many` any number of them */
-  readonly kind: "one" | "many";
+  /** `one` takes exactly one option, `many` any number of them, `text` one line of text and no
+   * option */
+  readonly kind: "one" | "many" | "text";
   readonly prompt: string;
   readonly options: readonly TuiOption[];
-  /** the option ids detection recommends */
+  /** the option ids detection recommends; for `text`, the one recommended line */
   readonly recommended: readonly string[];
 }
 
@@ -124,6 +125,10 @@ function isStrings(value: unknown): value is string[] {
 
 /** Asks one question and returns the ids picked, or null when the person cancelled. */
 export async function ask(question: TuiQuestion, io: TuiIo = {}): Promise<string[] | null> {
+  if (question.kind === "text") {
+    const typed = await askText(question.prompt, io, question.recommended[0]);
+    return typed === null ? null : [typed];
+  }
   let help = false;
   let answer: readonly string[] | undefined;
   const ids = question.options.map((option) => option.id);
@@ -179,18 +184,24 @@ export async function ask(question: TuiQuestion, io: TuiIo = {}): Promise<string
 }
 
 /** Asks for one line of text and returns it, or null when the person cancelled with escape.
- * Every letter is text here, `q` and `?` included. */
-export async function askText(prompt: string, io: TuiIo = {}): Promise<string | null> {
+ * Every letter is text here, `q` and `?` included. With `recommended`, enter on an empty line
+ * answers it. */
+export async function askText(
+  prompt: string,
+  io: TuiIo = {},
+  recommended?: string,
+): Promise<string | null> {
+  const keys =
+    recommended === undefined ? "enter confirm" : `enter confirm (empty: ${recommended})`;
   const draw = (typed: string, done: boolean): string => {
-    const line = done
-      ? `✓ ${prompt}  ${typed}`
-      : `${prompt}\n\n› ${typed}\n\nenter confirm   esc cancel`;
+    const line = done ? `✓ ${prompt}  ${typed}` : `${prompt}\n\n› ${typed}\n\n${keys}   esc cancel`;
     io.onFrame?.(line);
     return done
       ? `${paint("✓", "good", true)} ${prompt}  ${paint(typed, "accent", true)}`
-      : `${paint(prompt, "title", true)}\n\n› ${typed}\n\n${paint("enter confirm   esc cancel", "muted", true)}`;
+      : `${paint(prompt, "title", true)}\n\n› ${typed}\n\n${paint(`${keys}   esc cancel`, "muted", true)}`;
   };
   const text = new TextPrompt({
+    ...(recommended === undefined ? {} : { defaultValue: recommended }),
     ...(io.input === undefined ? {} : { input: io.input }),
     ...(io.output === undefined ? {} : { output: io.output }),
     render() {

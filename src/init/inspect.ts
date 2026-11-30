@@ -16,7 +16,7 @@ import { foreignHooks } from "../engine/git-hooks.ts";
 import { PROFILE_DATA } from "../engine/profiles-data.ts";
 import { GUARD_NAME, HARNESS_OPTIONS, harnessFiles } from "./harness.ts";
 import { KIT_DATA } from "./kit-data.ts";
-import { projectFiles } from "./project.ts";
+import { STACKS } from "./stacks.ts";
 import type { RepoFacts } from "./types.ts";
 
 /** A directory tree nobody wrote by hand: never a project's own source. */
@@ -43,7 +43,18 @@ function candidatePaths(name: string): string[] {
   return [
     ...new Set([
       ...Object.keys(KIT_DATA),
-      ...projectFiles(name).map((file) => file.path),
+      // every file a stack could write, with every kind and every offer chosen
+      ...Object.values(STACKS).flatMap((stack) => [
+        ...(stack.marker === undefined ? [] : [stack.marker]),
+        ...stack
+          .files({
+            name,
+            module: name,
+            kinds: stack.kinds.map((kind) => kind.id),
+            offers: stack.offers.map((offer) => offer.id),
+          })
+          .map((file) => file.path),
+      ]),
       ...profiles,
       ...harnessFiles(
         HARNESS_OPTIONS.map((option) => option.id),

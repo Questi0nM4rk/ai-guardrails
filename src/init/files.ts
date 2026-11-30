@@ -6,12 +6,14 @@ import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
 import { GUARD_NAME, harnessFiles } from "./harness.ts";
 import { KIT_DATA } from "./kit-data.ts";
-import { projectFiles } from "./project.ts";
+import { type Project, STACKS } from "./stacks.ts";
 import type { RepoFacts } from "./types.ts";
 
 /** The answers, read into what they decide. */
 export interface Choices {
   readonly use: "new" | "existing";
+  /** the new project and the stack language it is written in; null for an existing one */
+  readonly created: { readonly language: Language; readonly project: Project } | null;
   readonly languages: readonly Language[];
   readonly profile: string;
   /** a language's target when it is not the default one: `{ ts: "browser" }` */
@@ -42,7 +44,9 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
   const typescript = choices.languages.includes("ts");
   const files: WantedFile[] = [
     ...(typescript ? Object.entries(KIT_DATA).map(([path, content]) => ({ path, content })) : []),
-    ...(typescript && choices.use === "new" ? projectFiles(repo.name) : []),
+    ...(choices.created === null
+      ? []
+      : (STACKS[choices.created.language]?.files(choices.created.project) ?? [])),
     ...profileFiles(choices.profile, ["docs", "multi", ...choices.languages], choices.targets).map(
       ({ file, content }) => ({ path: file, content }),
     ),

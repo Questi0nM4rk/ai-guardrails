@@ -53,7 +53,13 @@ export type Action =
       readonly how: "create" | "replace" | "merge";
     })
   | (ActionBase & { readonly kind: "keep"; readonly path: string; readonly same: boolean })
-  | (ActionBase & { readonly kind: "git-hooks"; readonly points: readonly HookPoint[] });
+  | (ActionBase & { readonly kind: "git-hooks"; readonly points: readonly HookPoint[] })
+  /** one setup command: words run without a shell, in `cwd` relative to the project */
+  | (ActionBase & {
+      readonly kind: "run";
+      readonly argv: readonly string[];
+      readonly cwd: string;
+    });
 
 export interface ActionResult {
   readonly id: string;

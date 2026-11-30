@@ -1,5 +1,6 @@
 // init, step three: the plan carried out, one result per action. The only step that writes.
 
+import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
@@ -45,6 +46,15 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
       return { status: action.same ? "unchanged" : "kept" };
     case "git-hooks":
       return installGitHooks(dir, action.points);
+    case "run": {
+      const cwd = join(dir, action.cwd);
+      mkdirSync(cwd, { recursive: true });
+      const [command = "", ...args] = action.argv;
+      const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+      return result.status === 0
+        ? { status: "done" }
+        : { status: "failed", detail: (result.error?.message ?? result.stderr).trim() };
+    }
     default:
       throw new Error(`unknown action '${String(action satisfies never)}'`);
   }

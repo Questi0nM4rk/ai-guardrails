@@ -91,7 +91,7 @@ function applyAnswers(repo: RepoFacts, answers: Answers): Outcome {
   }
   const results = apply(repo.dir, plan(repo, answers));
   // what a chosen harness leaves to the person is said here, once, after the results
-  const notes = harnessNotes(choicesOf(answers).harnesses, repo.guard ?? GUARD_NAME);
+  const notes = harnessNotes(choicesOf(repo, answers).harnesses, repo.guard ?? GUARD_NAME);
   const text = [...results.map(describe), ...notes.map((note) => `note      ${note}`)].join("\n");
   return results.some((result) => result.status === "failed")
     ? fail("failed", text, {
@@ -139,7 +139,7 @@ async function askAll(repo: RepoFacts, script: string | null): Promise<Answers |
       if (picked === null) {
         return null;
       }
-      answers[question.id] = question.kind === "one" ? (picked[0] ?? "") : picked;
+      answers[question.id] = question.kind === "many" ? picked : (picked[0] ?? "");
     }
   }
   return answers;

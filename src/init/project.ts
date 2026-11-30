@@ -1,10 +1,8 @@
-// The files of a new TypeScript CLI project: the smallest tool that keeps the contracts. Each is
-// written in the form the formatter keeps, so a fresh project has no formatting finding.
+// The TypeScript stack: a new CLI project, the smallest tool that keeps the contracts. Each file
+// is written in the form the formatter keeps, so a fresh project has no formatting finding.
 
-interface ProjectFile {
-  readonly path: string;
-  readonly content: string;
-}
+import type { WantedFile } from "./files.ts";
+import type { Stack } from "./stacks.ts";
 
 const PACKAGE = (name: string): string => `{
   "name": "${name}",
@@ -142,7 +140,7 @@ preload = ["./lib/fixtures/sandbox.ts"]
 `;
 
 /** Every file of a new TypeScript CLI project named \`name\`, beside the kit and the configs. */
-export function projectFiles(name: string): ProjectFile[] {
+function projectFiles(name: string): WantedFile[] {
   return [
     { path: "package.json", content: PACKAGE(name) },
     { path: "tsconfig.json", content: TSCONFIG },
@@ -154,3 +152,19 @@ export function projectFiles(name: string): ProjectFile[] {
     { path: "src/cli.test.ts", content: CLI_TEST },
   ];
 }
+
+export const TS_STACK: Stack = {
+  label: "TypeScript",
+  kinds: [
+    {
+      id: "cli",
+      label: "A CLI",
+      reason: "one binary that keeps the contracts: qsm.json, src/cli.ts, a test",
+    },
+  ],
+  recommendedKinds: ["cli"],
+  offers: [],
+  asksModule: false,
+  files: (project) => projectFiles(project.name),
+  setup: () => [],
+};

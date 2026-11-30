@@ -6,12 +6,14 @@ import { listProfiles } from "../engine/profiles.ts";
 import {
   isLanguage,
   KNOWN_GATES,
+  type Language,
   LANGUAGE_TABLE,
   LANGUAGES,
   type LanguageInfo,
 } from "../engine/registry.ts";
 import { type Choices, mergeOf, wantedFiles } from "./files.ts";
 import { GUARD_NAME, HARNESS_OPTIONS } from "./harness.ts";
+import { offersFor, type Project, STACKS, type Stack, stackLanguages } from "./stacks.ts";
 import type { Answer, Answers, Question, RepoFacts } from "./types.ts";
 
 const LANGUAGE_LABEL: Readonly<Record<string, string>> = {
@@ -151,6 +153,9 @@ function listOf(answer: Answer | undefined): readonly string[] {
 
 function isValid(question: Question, answer: Answer | undefined): boolean {
   const ids = new Set(question.options.map((option) => option.id));
+  if (question.kind === "text") {
+    return typeof answer === "string" && answer !== "" && !/\s/.test(answer);
+  }
   if (question.kind === "one") {
     return typeof answer === "string" && ids.has(answer);
   }
@@ -166,9 +171,97 @@ function isValid(question: Question, answer: Answer | undefined): boolean {
 const settled = (list: readonly Question[], answers: Answers): boolean =>
   list.every((question) => isValid(question, answers[question.id]));
 
-/** The answers read into what they decide; the caller has made sure each is valid. */
-export function choicesOf(answers: Answers): Choices {
+/** The one stack a new project is created in, when the answers name exactly one. */
+function createdIn(answers: Answers): { language: Language; stack: Stack } | null {
+  if (answers["use"] !== "new") {
+    return null;
+  }
+  const [language, ...more] = stackLanguages(listOf(answers["languages"]).filter(isLanguage));
+  const stack = language === undefined ? undefined : STACKS[language];
+  return language === undefined || stack === undefined || more.length > 0
+    ? null
+    : { language, stack };
+}
+
+/** The kinds chosen: the answer, or the one kind of a stack that has one and does not ask. */
+function kindsOf(stack: Stack, language: Language, answers: Answers): readonly string[] {
+  return stack.kinds.length > 1 ? listOf(answers[`kinds:${language}`]) : stack.recommendedKinds;
+}
+
+/** The new project the answers describe, or null for an existing one. */
+function projectOf(
+  repo: RepoFacts,
+  answers: Answers,
+): { language: Language; project: Project } | null {
+  const created = createdIn(answers);
+  if (created === null) {
+    return null;
+  }
+  const { language, stack } = created;
+  const module = answers[`module:${language}`];
   return {
+    language,
+    project: {
+      name: repo.name,
+      module: typeof module === "string" ? module : repo.name,
+      kinds: kindsOf(stack, language, answers),
+      offers: listOf(answers[`offers:${language}`]),
+    },
+  };
+}
+
+/** The questions of the stack a new project is created in: its module path, its kinds when it has
+ * more than one, and the offers that apply to the kinds chosen. */
+function stackQuestions(repo: RepoFacts, answers: Answers): Question[] {
+  const created = createdIn(answers);
+  if (created === null) {
+    return [];
+  }
+  const { language, stack } = created;
+  const module: Question[] = stack.asksModule
+    ? [
+        {
+          id: `module:${language}`,
+          kind: "text",
+          prompt: `The ${stack.label} module path (one word, no spaces)?`,
+          options: [],
+          recommended: [repo.name],
+        },
+      ]
+    : [];
+  const kinds: Question[] =
+    stack.kinds.length > 1
+      ? [
+          {
+            id: `kinds:${language}`,
+            kind: "many",
+            prompt: "What does the project build?",
+            options: stack.kinds,
+            recommended: stack.recommendedKinds,
+          },
+        ]
+      : [];
+  const kindsAnswered = kinds.every((question) => isValid(question, answers[question.id]));
+  const offers = kindsAnswered ? offersFor(stack, kindsOf(stack, language, answers)) : [];
+  const offered: Question[] =
+    offers.length > 0
+      ? [
+          {
+            id: `offers:${language}`,
+            kind: "many",
+            prompt: "What else does it set up?",
+            options: offers.map(({ id, label, reason }) => ({ id, label, reason })),
+            recommended: offers.filter((offer) => offer.recommended).map((offer) => offer.id),
+          },
+        ]
+      : [];
+  return [...module, ...kinds, ...offered];
+}
+
+/** The answers read into what they decide; the caller has made sure each is valid. */
+export function choicesOf(repo: RepoFacts, answers: Answers): Choices {
+  return {
+    created: projectOf(repo, answers),
     use: answers["use"] === "new" ? "new" : "existing",
     languages: listOf(answers["languages"]).filter(isLanguage),
     profile: typeof answers["profile"] === "string" ? answers["profile"] : "",
@@ -247,11 +340,11 @@ function asked(repo: RepoFacts, answers: Answers): Question[] {
     languages !== undefined && isValid(languages, answers[languages.id])
       ? targetQuestions(listOf(answers[languages.id]))
       : [];
-  const second = [...first, ...targets];
+  const second = [...first, ...targets, ...stackQuestions(repo, answers)];
   if (!settled(second, answers)) {
     return second;
   }
-  const choices = choicesOf(answers);
+  const choices = choicesOf(repo, answers);
   return [...second, ...fileQuestions(repo, choices), ...hookQuestions(repo, choices)];
 }
 
@@ -283,11 +376,22 @@ function wrongTogether(repo: RepoFacts, answers: Answers): string[] {
   if (answers["use"] !== "new") {
     return unguarded;
   }
+  const stacks = stackLanguages(listOf(answers["languages"]).filter(isLanguage));
+  const created = createdIn(answers);
+  const kindsId = created === null ? "" : `kinds:${created.language}`;
+  const noKind =
+    created !== null &&
+    created.stack.kinds.length > 1 &&
+    Object.hasOwn(answers, kindsId) &&
+    listOf(answers[kindsId]).length === 0;
   return [
     ...unguarded,
-    ...(Object.hasOwn(answers, "languages") && !listOf(answers["languages"]).includes("ts")
-      ? ["languages: a new project is a TypeScript CLI, so the list must hold ts"]
+    ...(Object.hasOwn(answers, "languages") && stacks.length !== 1
+      ? [
+          `languages: a new project is written in exactly one of ${Object.keys(STACKS).join(", ")}; the list holds ${stacks.length === 0 ? "none of them" : stacks.join(", ")}`,
+        ]
       : []),
+    ...(noKind ? [`${kindsId}: pick at least one`] : []),
     ...(isProjectName(repo.name)
       ? []
       : [
@@ -307,7 +411,7 @@ function isSettledDecision(repo: RepoFacts, answers: Answers, id: string): boole
     return false;
   }
   const path = id.slice("file:".length);
-  const wanted = wantedFiles(repo, choicesOf(answers)).some((file) => file.path === path);
+  const wanted = wantedFiles(repo, choicesOf(repo, answers)).some((file) => file.path === path);
   return wanted && [...FILE_DECISIONS, MERGE].some((option) => option.id === answer);
 }
 

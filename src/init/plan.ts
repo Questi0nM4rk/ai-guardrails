@@ -5,6 +5,7 @@ import { HOOK_POINTS } from "../engine/registry.ts";
 import { mergeOf, wantedFiles } from "./files.ts";
 import { choicesOf } from "./questions.ts";
 import { inDependencyOrder } from "./runner.ts";
+import { STACKS } from "./stacks.ts";
 import type { Action, Answers, RepoFacts } from "./types.ts";
 
 function fileAction(
@@ -32,10 +33,34 @@ function fileAction(
     : { id, kind: "write", path, content: merged, how: "merge" };
 }
 
+/** The setup commands of a new project's stack, each after every file and after the command
+ * before it; none once the stack's marker file exists, because the setup has run. */
+function setup(repo: RepoFacts, choices: ReturnType<typeof choicesOf>): Action[] {
+  const created = choices.created;
+  const stack = created === null ? undefined : STACKS[created.language];
+  if (created === null || stack === undefined) {
+    return [];
+  }
+  if (stack.marker !== undefined && repo.existing[stack.marker] !== undefined) {
+    return [];
+  }
+  const files = wantedFiles(repo, choices).map((file) => `file:${file.path}`);
+  return stack.setup(created.project).map((command, at, all): Action => {
+    const before = all[at - 1];
+    return {
+      id: `run:${command.cwd}:${command.argv.join(" ")}`,
+      kind: "run",
+      argv: command.argv,
+      cwd: command.cwd,
+      dependsOn: before === undefined ? files : [`run:${before.cwd}:${before.argv.join(" ")}`],
+    };
+  });
+}
+
 /** The actions the answers come to, in the order they run. The caller has made sure no question
  * is open and no answer is wrong. */
 export function plan(repo: RepoFacts, answers: Answers): Action[] {
-  const choices = choicesOf(answers);
+  const choices = choicesOf(repo, answers);
   const repository: Action[] = repo.git ? [] : [{ id: "git-init", kind: "git-init" }];
   const files = wantedFiles(repo, choices).map((file) =>
     fileAction(file.path, file.content, repo.existing[file.path], answers[`file:${file.path}`]),
@@ -52,5 +77,5 @@ export function plan(repo: RepoFacts, answers: Answers): Action[] {
         },
       ]
     : [];
-  return inDependencyOrder([...repository, ...files, ...hooks]);
+  return inDependencyOrder([...repository, ...files, ...setup(repo, choices), ...hooks]);
 }
