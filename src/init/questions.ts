@@ -297,10 +297,13 @@ const MERGE = {
 };
 
 /** A seed a project already owns: one an earlier init wrote, which a recorded gate selection
- * shows. On a repository init never ran in, a file of a seed's path is the project's own, and
+ * or a finished setup shows. On a repository init never ran in, a file of a seed's path is the project's own, and
  * what happens to it is a question. */
 export function owned(repo: RepoFacts, file: { readonly seed?: true }): boolean {
-  return file.seed === true && repo.recorded !== null;
+  const setUp = Object.values(STACKS).some(
+    (stack) => stack.marker !== undefined && repo.existing[stack.marker] !== undefined,
+  );
+  return file.seed === true && (repo.recorded !== null || setUp);
 }
 
 /** One question per file init wants that exists with other content. */

@@ -10,7 +10,6 @@ import {
   languageEnabled,
   matchingFiles,
   pathsWithAttr,
-  trackedFiles,
 } from "./config.ts";
 import { describeSets, givenSet, type SetSize } from "./file-sets.ts";
 import type { Finding, Tally } from "./findings.ts";
@@ -815,7 +814,8 @@ async function probeAll(
  */
 function resolveChanged(root: string, beforeRef: Sha | null, after: TreeSide): string[] {
   if (beforeRef === null) {
-    return trackedFiles(root) ?? [];
+    // the shipped side's own files: a pushed commit may hold files the checkout does not
+    return sidePaths(root, after) ?? [];
   }
   return changedBetween(root, beforeRef, after) ?? [];
 }

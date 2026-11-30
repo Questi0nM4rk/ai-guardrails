@@ -280,14 +280,14 @@ const IMPURE = ["os", "os/exec", "net$", "net/http", "syscall", "unsafe", "plugi
 
 /** The message of a pure library's own forbidigo patterns: golangci-lint prints it in the finding,
  * so an exclusion can lift these and nothing else. */
-const PURE_ONLY = "a pure library";
+const PURE_ONLY = "(qsm-stack pure)";
 
 /** What a pure library's code may not call: the clock and a panic, lifted outside its code; and
  * the printing forbidigo forbids by default, kept everywhere, because this list replaces that
  * default. */
 const IMPURE_CALLS = [
-  { pattern: "^time\\.(Now|Since|Until)$", msg: `${PURE_ONLY} reads no clock` },
-  { pattern: "^panic$", msg: `${PURE_ONLY} returns an error, it does not panic` },
+  { pattern: "^time\\.(Now|Since|Until)$", msg: `a pure library reads no clock ${PURE_ONLY}` },
+  { pattern: "^panic$", msg: `a pure library returns an error, it does not panic ${PURE_ONLY}` },
   { pattern: "^(fmt\\.Print(|f|ln)|print|println)$" },
 ];
 
@@ -349,8 +349,8 @@ function golangci(p: GoProject): string {
               // only the library's own patterns are lifted outside its code: a profile's forbidigo
               // rules keep holding in cmd/ and in tests
               rules: [
-                { path: "(^|/)cmd/", linters: ["forbidigo"], text: PURE_ONLY },
-                { path: "_test\\.go$", linters: ["forbidigo"], text: PURE_ONLY },
+                { path: "(^|/)cmd/", linters: ["forbidigo"], text: "\\(qsm-stack pure\\)" },
+                { path: "_test\\.go$", linters: ["forbidigo"], text: "\\(qsm-stack pure\\)" },
               ],
             },
           }
@@ -560,13 +560,20 @@ function setup(project: Project): Command[] {
             env: LOCAL,
             creates: "tools/go.mod",
           },
-          { argv: ["go", "get", "-tool", "-modfile=tools/go.mod", ...tools], cwd: ".", env: LOCAL },
+          ...tools.map((tool) => ({
+            argv: ["go", "get", "-tool", "-modfile=tools/go.mod", tool],
+            cwd: ".",
+            env: LOCAL,
+          })),
         ]
       : []),
     // go@<version> holds the minimum the person chose: a module that needs a newer Go fails here
-    ...(modules.length > 0
-      ? [{ argv: ["go", "get", `go@${p.version}`, ...modules], cwd: ".", env: LOCAL }]
-      : []),
+    // one module a command: an offer added later fetches its own and moves no pin the project has
+    ...modules.map((module) => ({
+      argv: ["go", "get", `go@${p.version}`, module],
+      cwd: ".",
+      env: LOCAL,
+    })),
     { argv: ["go", "mod", "tidy"], cwd: ".", env: LOCAL },
   ];
 }
