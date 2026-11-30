@@ -195,6 +195,26 @@ that bypasses no gate SHALL pass.
   `go tool -modfile=tools/go.mod apidiff -h`
 - **THEN** it SHALL allow it
 
+### Requirement: A file init seeds is the project's after the first run
+
+A file `init` writes for a new project to start from (the kit, the example code and its tests, the
+binary's entry, `qsm.json`, the README) SHALL be written only when it is absent. Once it exists,
+whatever its content, a later `init` SHALL keep it and SHALL ask no question about it. A setup
+command whose file exists SHALL not run again, and the setup SHALL count as done only once its
+last command succeeded.
+
+#### Scenario: A changed answer does not touch the person's code
+
+- **WHEN** the person edited the example library file and runs `init apply` again with only
+  `git-hooks` changed
+- **THEN** it SHALL exit 0, ask nothing about the file, and leave its bytes as they were
+
+#### Scenario: A setup cut short is finished by the next run
+
+- **WHEN** a setup command failed, so the setup marker was not written, and `init apply` runs again
+- **THEN** the commands whose file exists SHALL not run, the rest SHALL run, and the marker SHALL
+  be written after the last one succeeded
+
 ## MODIFIED Requirements
 
 ### Requirement: Init creates a project that keeps the contracts
