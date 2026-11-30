@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
-import { harnessFiles } from "./harness.ts";
+import { GUARD_NAME, harnessFiles } from "./harness.ts";
 import { KIT_DATA } from "./kit-data.ts";
 import { projectFiles } from "./project.ts";
 import type { RepoFacts } from "./types.ts";
@@ -46,7 +46,7 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     ...profileFiles(choices.profile, ["docs", "multi", ...choices.languages], choices.targets).map(
       ({ file, content }) => ({ path: file, content }),
     ),
-    ...harnessFiles(choices.harnesses),
+    ...harnessFiles(choices.harnesses, repo.guard ?? GUARD_NAME),
     ...(choices.gates.includes("secrets") ? [{ path: ".gitleaks.toml", content: GITLEAKS }] : []),
     { path: ".qsm-stack/gates.json", content: gates },
   ];
@@ -115,29 +115,6 @@ function mergedObject(
   return out;
 }
 
-/** The keys of a merged file that are init's own: a merge keeps what the project wrote, except
- * here, where the value is derived from the answers and an older one would contradict them. */
-const OWNED: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
-  // the guard's security profile follows the chosen harnesses
-  "package.json": [["scripts", "build:guard"]],
-};
-
-function withOwned(
-  path: string,
-  merged: Record<string, unknown>,
-  ours: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  const out = { ...merged };
-  for (const [group, key] of OWNED[path] ?? []) {
-    const mine = ours[group];
-    const theirs = out[group];
-    if (isRecord(mine) && mine[key] !== undefined && isRecord(theirs)) {
-      out[group] = { ...theirs, [key]: mine[key] };
-    }
-  }
-  return out;
-}
-
 /**
  * The file's own content with what init wants added, or null when this kind of file has no merge:
  * a JSON object gains the keys it lacks, a `.gitignore` the lines it lacks. Anything else is kept
@@ -157,7 +134,7 @@ export function mergeOf(path: string, existing: string, wanted: string): string 
   if (theirs === null || ours === null) {
     return null;
   }
-  const merged = withOwned(path, mergedObject(theirs, ours), ours);
+  const merged = mergedObject(theirs, ours);
   // unchanged when nothing was added, so a second run rewrites nothing
   return JSON.stringify(merged) === JSON.stringify(theirs)
     ? existing

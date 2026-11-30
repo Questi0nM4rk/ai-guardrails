@@ -182,6 +182,23 @@ that bypasses no gate SHALL pass.
 
 ## MODIFIED Requirements
 
+### Requirement: Init creates a project that keeps the contracts
+
+For a new project `init apply` SHALL write: the shared lib files, which the project owns from then
+on; the TUI kit; a `qsm.json` with one binary, the verb `doctor` and `qsm.build`; the configs of the
+chosen languages and profile; the repository's gate selection; and, when chosen, the git hooks and
+the harness wiring. Harness wiring SHALL live in one named file per harness, SHALL name the
+installed `qsm-stack-guard`, and SHALL be written only for a chosen harness: `opencode.json` for
+OpenCode, `.pi/extensions/hook-kit.ts` for Pi. What a harness leaves to the person is said once in
+what `init apply` prints. The created project SHALL build, and `qsm-stack check` SHALL pass on its
+first commit and on an unchanged tree after it.
+
+#### Scenario: A new TypeScript CLI project passes
+
+- **WHEN** `init apply` creates a TypeScript project in an empty directory, and it is built and
+  committed
+- **THEN** `qsm-stack check` SHALL exit 0 there
+
 ### Requirement: Contract 8, a tool ships its guard rules as one rule file for hook-kit
 
 A tool that restricts commands SHALL name one rule file as `qsm.guard` in `qsm.json`; a tool that

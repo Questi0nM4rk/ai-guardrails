@@ -25,3 +25,7 @@
 {"expect":"deny","command":"bash -c 'QSM_STACK_ALLOW=1 git commit -m x'"}
 {"expect":"pass","command":"env OTHER=1 QSM_STACK_ALLOWED=1 ls"}
 {"expect":"pass","command":"set -a; pwd"}
+{"expect":"pass","command":"go test -run X -fuzz FuzzY -fuzztime 20000x ./..."}
+{"expect":"pass","command":"go tool -modfile=tools/go.mod apidiff -h"}
+{"expect":"pass","command":"golangci-lint run ./..."}
+{"expect":"pass","command":"go build -o dist/tool ./cmd/tool"}

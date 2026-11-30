@@ -188,14 +188,7 @@ hold(
   lineWith(unchanged.stderr, "nothing differs"),
 );
 
-// 4. the session starts here, through the guard the project builds from its rule file
-const guardBuilt = run(["bun", "run", "build:guard"]);
-hold(
-  "the project's guard builds",
-  guardBuilt.exit === 0,
-  guardBuilt,
-  lineWith(guardBuilt.stdout + guardBuilt.stderr, "compiled"),
-);
+// 4. the session starts here, through the one guard qsm-stack installs beside itself
 const event = (name: string, extra: object): string =>
   JSON.stringify({
     hook_event_name: name,
@@ -204,7 +197,7 @@ const event = (name: string, extra: object): string =>
     transcript_path: "",
     ...extra,
   });
-const started = run(["./dist/guard"], { input: event("SessionStart", { source: "startup" }) });
+const started = run(["qsm-stack-guard"], { input: event("SessionStart", { source: "startup" }) });
 hold(
   "the guard takes the SessionStart event",
   started.exit === 0,
@@ -222,7 +215,7 @@ hold("check ends worse, exit 3", worse.exit === 3, worse, lineWith(worse.stderr,
 
 // 6. the guard denies a commit that skips its hooks, and holds the stop on the worse tree
 const bypass = ["git", "commit", "--no-verify", "-m", "x"].join(" ");
-const denied = run(["./dist/guard"], {
+const denied = run(["qsm-stack-guard"], {
   input: event("PreToolUse", { tool_name: "Bash", tool_input: { command: bypass } }),
 });
 hold(
@@ -231,7 +224,7 @@ hold(
   denied,
   denied.stdout.slice(0, 150),
 );
-const stopped = run(["./dist/guard"], { input: event("Stop", { stop_hook_active: false }) });
+const stopped = run(["qsm-stack-guard"], { input: event("Stop", { stop_hook_active: false }) });
 hold(
   "the guard holds the stop, exit 2",
   stopped.exit === 2,
@@ -250,7 +243,8 @@ hold(
   semgrep,
 );
 
-// 8. a project under OpenCode: init writes the plugin entry and a guard that asks the person
+// 8. a project under OpenCode: init writes the plugin entry naming the installed guard, and no
+// guard of the project's own
 const opencode = join(root, "opencode-tool");
 mkdirSync(opencode);
 writeFileSync(answersFile, JSON.stringify({ ...answers, harnesses: ["opencode"] }));
@@ -262,15 +256,14 @@ hold(
   wired,
   lineWith(wired.stdout, "file:opencode.json"),
 );
-run(["bun", "install"], { cwd: opencode });
-const asking = run(["bun", "run", "build:guard"], { cwd: opencode });
+const named = lineWith(readFileSync(join(opencode, "opencode.json"), "utf8"), '"guard"');
 hold(
-  "its guard builds with the profile that asks",
-  asking.exit === 0 &&
-    existsSync(join(opencode, "dist/guard")) &&
-    readFileSync(join(opencode, "package.json"), "utf8").includes("--security strict-but-asks"),
-  asking,
-  lineWith(asking.stdout + asking.stderr, "strict-but-asks").slice(0, 200),
+  "the entry names qsm-stack's guard, and the project builds none",
+  named.includes(join(DIST, "qsm-stack-guard")) &&
+    !existsSync(join(opencode, "guard/rules.ts")) &&
+    !readFileSync(join(opencode, "package.json"), "utf8").includes("build:guard"),
+  wired,
+  named,
 );
 
 rmSync(root, { recursive: true, force: true });

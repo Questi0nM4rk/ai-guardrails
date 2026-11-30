@@ -14,7 +14,7 @@ import {
 } from "../engine/config.ts";
 import { foreignHooks } from "../engine/git-hooks.ts";
 import { PROFILE_DATA } from "../engine/profiles-data.ts";
-import { HARNESS_OPTIONS, harnessFiles } from "./harness.ts";
+import { GUARD_NAME, HARNESS_OPTIONS, harnessFiles } from "./harness.ts";
 import { KIT_DATA } from "./kit-data.ts";
 import { projectFiles } from "./project.ts";
 import type { RepoFacts } from "./types.ts";
@@ -45,7 +45,10 @@ function candidatePaths(name: string): string[] {
       ...Object.keys(KIT_DATA),
       ...projectFiles(name).map((file) => file.path),
       ...profiles,
-      ...harnessFiles(HARNESS_OPTIONS.map((option) => option.id)).map((file) => file.path),
+      ...harnessFiles(
+        HARNESS_OPTIONS.map((option) => option.id),
+        GUARD_NAME,
+      ).map((file) => file.path),
       ".gitleaks.toml",
       ".qsm-stack/gates.json",
     ]),
@@ -92,6 +95,7 @@ export function inspect(target: string): RepoFacts {
     existing,
     recorded: recordedGates(dir),
     harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],
+    guard: Bun.which(GUARD_NAME),
     foreignHooks: git ? foreignHooks(dir) : [],
   };
 }

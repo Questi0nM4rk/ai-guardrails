@@ -29,8 +29,13 @@ function isCase(value: unknown): value is Case {
 const cases = readFileSync(join(import.meta.dir, "cases.jsonl"), "utf8")
   .trim()
   .split("\n")
-  .map((line): unknown => JSON.parse(line))
-  .filter(isCase);
+  .map((line): Case => {
+    const parsed: unknown = JSON.parse(line);
+    if (!isCase(parsed)) {
+      throw new Error(`cases.jsonl: not a case (expect is deny or pass): ${line}`);
+    }
+    return parsed;
+  });
 
 /** What the guard decides for a Bash command: `deny`, or `pass` when it says nothing. */
 function decide(command: string): string {

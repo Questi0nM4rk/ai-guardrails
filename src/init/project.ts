@@ -44,7 +44,7 @@ const TSCONFIG = `{
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["lib/**/*.ts", "src/**/*.ts", "guard/**/*.ts"],
+  "include": ["lib/**/*.ts", "src/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }
 `;

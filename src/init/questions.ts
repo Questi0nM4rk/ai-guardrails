@@ -11,7 +11,7 @@ import {
   type LanguageInfo,
 } from "../engine/registry.ts";
 import { type Choices, mergeOf, wantedFiles } from "./files.ts";
-import { HARNESS_OPTIONS } from "./harness.ts";
+import { GUARD_NAME, HARNESS_OPTIONS } from "./harness.ts";
 import type { Answer, Answers, Question, RepoFacts } from "./types.ts";
 
 const LANGUAGE_LABEL: Readonly<Record<string, string>> = {
@@ -274,10 +274,17 @@ function isProjectName(name: string): boolean {
 
 /** What the answers say together that no single question can refuse. */
 function wrongTogether(repo: RepoFacts, answers: Answers): string[] {
+  const unguarded =
+    repo.guard === null && listOf(answers["harnesses"]).length > 0
+      ? [
+          `harnesses: a harness runs ${GUARD_NAME}, and it is not on PATH; install it beside qsm-stack`,
+        ]
+      : [];
   if (answers["use"] !== "new") {
-    return [];
+    return unguarded;
   }
   return [
+    ...unguarded,
     ...(Object.hasOwn(answers, "languages") && !listOf(answers["languages"]).includes("ts")
       ? ["languages: a new project is a TypeScript CLI, so the list must hold ts"]
       : []),

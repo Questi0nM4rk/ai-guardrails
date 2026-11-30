@@ -8,7 +8,7 @@ import { fail, isRecord, messageOf, type Outcome, ok } from "../../lib/outcome.t
 import { QsmError } from "../../lib/qsm-error.ts";
 import { ask, askScripted, keysOf } from "../../lib/tui.ts";
 import { apply } from "./apply.ts";
-import { harnessNotes } from "./harness.ts";
+import { GUARD_NAME, harnessNotes } from "./harness.ts";
 import { inspect } from "./inspect.ts";
 import { plan } from "./plan.ts";
 import { choicesOf, questions, wrongAnswers } from "./questions.ts";
@@ -91,7 +91,7 @@ function applyAnswers(repo: RepoFacts, answers: Answers): Outcome {
   }
   const results = apply(repo.dir, plan(repo, answers));
   // what a chosen harness leaves to the person is said here, once, after the results
-  const notes = harnessNotes(choicesOf(answers).harnesses);
+  const notes = harnessNotes(choicesOf(answers).harnesses, repo.guard ?? GUARD_NAME);
   const text = [...results.map(describe), ...notes.map((note) => `note      ${note}`)].join("\n");
   return results.some((result) => result.status === "failed")
     ? fail("failed", text, {
