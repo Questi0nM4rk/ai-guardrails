@@ -72,11 +72,13 @@ type Call struct {
 	Words []string
 }
 
-// Verb is one verb of the binary, as qsm.json declares it.
+// Verb is one verb of the binary, as qsm.json declares it. A verb that takes no Words refuses a
+// word after it, as one that declares no positional argument.
 type Verb struct {
 	Name    string
 	Summary string
 	Flags   []Flag
+	Words   bool
 	Run     func(call Call) (Result, error)
 }
 
@@ -194,6 +196,9 @@ func parse(verb Verb, words []string) (Call, error) {
 			return Call{}, err
 		}
 		at += used - 1
+	}
+	if !verb.Words && len(call.Words) > 0 {
+		return Call{}, errors.New(verb.Name + " takes no words, and was given '" + call.Words[0] + "'")
 	}
 	return call, nil
 }

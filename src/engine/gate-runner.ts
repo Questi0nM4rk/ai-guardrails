@@ -306,7 +306,10 @@ export function judge(
 ): Judgement {
   const judgement: Judgement = { failed: [], blocked: [], warned: [] };
   for (const v of verdicts) {
-    const slot = v.kind === "measured" ? measuredSlot(v.pass, hasReference) : POLICY[v.kind][at];
+    const slot =
+      v.kind === "measured"
+        ? measuredSlot(v.pass, hasReference || v.absolute === true)
+        : POLICY[v.kind][at];
     if (slot !== null) {
       judgement[slot].push(v);
     }
@@ -466,9 +469,13 @@ function settledPush(
   if (blocked !== undefined && "status" in blocked) {
     return blocked;
   }
+  // what a passed ref said, a warning included, is said for the push
+  const notes = outcomes.flatMap((o) =>
+    "status" in o && o.status === "pass" && o.note !== undefined ? [o.note] : [],
+  );
   return skipped.length > 0 && skipped.length === outcomes.length
     ? skip(gate, `every pushed ref was skipped, nothing scored: ${skipped.join("; ")}`)
-    : pass(gate);
+    : pass(gate, notes.length === 0 ? undefined : notes.join("; "));
 }
 
 async function checksAtCommit(root: string, point: HookPoint): Promise<GateOutcome> {

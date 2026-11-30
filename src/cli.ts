@@ -129,7 +129,9 @@ const check: Handler = async (call) => {
     verdicts,
     warnings,
   };
-  return { ...judged(verdicts, beforeRef !== null, data), warnings };
+  // a checker that could not reach the network is a warning of the run, in both modes
+  const offline = verdicts.filter((v) => v.kind === "offline").map((v) => v.summary);
+  return { ...judged(verdicts, beforeRef !== null, data), warnings: [...warnings, ...offline] };
 };
 
 const describeCheckRow = (row: DoctorRow): string =>

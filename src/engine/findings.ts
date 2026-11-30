@@ -783,7 +783,7 @@ export function countGoTest(stdout: string, exitCode: number): Tally | null {
 export function countGovulncheck(stdout: string, exitCode: number): Tally | null {
   const records = jsonStream(stdout);
   // every run that read its database opens with its config; without one nothing was scanned
-  if (exitCode !== 0 || records === null || !records.some((one) => one.config !== undefined)) {
+  if (exitCode !== 0 || records === null || !records.some((one) => recordOf(one.config) !== null)) {
     return null;
   }
   const called = new Set<string>();
@@ -813,6 +813,9 @@ function jsonStream(text: string): Rec[] | null {
       } else if (char === '"') {
         inString = false;
       }
+    } else if (depth === 0 && char !== "{" && char !== undefined && char.trim() !== "") {
+      // between objects there is only white space
+      return null;
     } else if (char === '"') {
       inString = true;
     } else if (char === "{") {
@@ -827,9 +830,7 @@ function jsonStream(text: string): Rec[] | null {
         }
         records.push(record);
       }
-    } else if (depth === 0 && char !== undefined && char.trim() !== "") {
-      return null;
     }
   }
-  return depth === 0 ? records : null;
+  return depth === 0 && !inString ? records : null;
 }

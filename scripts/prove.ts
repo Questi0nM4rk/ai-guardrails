@@ -424,11 +424,11 @@ appendFileSync(join(copied, "processor/main.go"), "\n// a change\n");
 run(["git", "add", "-A"], { cwd: copied });
 const pushed = run(["qsm-stack", "check", "--at", "pre-push"], { cwd: copied });
 const measured = ["golangci-lint", "go-build", "go-mod", "go-test", "govulncheck"].filter((name) =>
-  pushed.stderr.split("\n").some((line) => line.trim().startsWith(`${name}: `)),
+  pushed.stderr.split("\n").some((line) => new RegExp(`^${name}: \\d+ -> \\d+`).test(line.trim())),
 );
 hold(
   "every Go checker of a push measures the copy",
-  measured.length === 5,
+  measured.length === 5 && pushed.exit === 0,
   pushed,
   `measured ${measured.join(", ")}; exit ${String(pushed.exit)}`,
 );

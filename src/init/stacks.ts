@@ -39,6 +39,8 @@ export interface Command {
   readonly cwd: string;
   /** variables it runs with, beside init's own */
   readonly env?: Readonly<Record<string, string>>;
+  /** the file it creates; a command whose file exists already ran and is not run again */
+  readonly creates?: string;
 }
 
 export interface Stack {
@@ -50,8 +52,11 @@ export interface Stack {
   readonly asksModule: boolean;
   /** whether init asks the minimum language version (`version:<language>`) */
   readonly asksVersion: boolean;
-  /** the file the setup commands create; when it exists the setup has run and runs no more */
+  /** the file init writes once every setup command succeeded; while it is absent the setup runs
+   * again, so a run cut short by a failed command is finished by the next */
   readonly marker?: string;
+  /** what is wrong with the project the answers describe, one line each */
+  readonly refuse?: (project: Project) => string[];
   readonly files: (project: Project) => WantedFile[];
   readonly setup: (project: Project) => Command[];
 }

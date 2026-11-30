@@ -17,7 +17,7 @@ import { foreignHooks } from "../engine/git-hooks.ts";
 import { PROFILE_DATA } from "../engine/profiles-data.ts";
 import { GUARD_NAME, HARNESS_OPTIONS, harnessFiles } from "./harness.ts";
 import { KIT_DATA } from "./kit-data.ts";
-import { STACKS } from "./stacks.ts";
+import { type Project, STACKS, type Stack } from "./stacks.ts";
 import type { RepoFacts } from "./types.ts";
 
 /** A directory tree nobody wrote by hand: never a project's own source. */
@@ -36,6 +36,17 @@ function ownFiles(dir: string, git: boolean): string[] {
     .toSorted();
 }
 
+/** A project of `stack` with every kind and every offer chosen: the one that writes every file. */
+function everything(stack: Stack, name: string): Project {
+  return {
+    name,
+    module: name,
+    version: "",
+    kinds: stack.kinds.map((kind) => kind.id),
+    offers: stack.offers.map((offer) => offer.id),
+  };
+}
+
 /** Every path init could write, whatever the answers: the files whose presence is a question. */
 function candidatePaths(name: string): string[] {
   const profiles = Object.values(PROFILE_DATA).flatMap((languages) =>
@@ -48,14 +59,9 @@ function candidatePaths(name: string): string[] {
       ...Object.values(STACKS).flatMap((stack) => [
         ...(stack.marker === undefined ? [] : [stack.marker]),
         ...stack
-          .files({
-            name,
-            module: name,
-            version: "",
-            kinds: stack.kinds.map((kind) => kind.id),
-            offers: stack.offers.map((offer) => offer.id),
-          })
-          .map((file) => file.path),
+          .setup(everything(stack, name))
+          .flatMap((command) => (command.creates === undefined ? [] : [command.creates])),
+        ...stack.files(everything(stack, name)).map((file) => file.path),
       ]),
       ...profiles,
       ...harnessFiles(

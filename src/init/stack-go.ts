@@ -278,6 +278,9 @@ builds:
  * net/url and net/netip stay allowed. */
 const IMPURE = ["os", "os/exec", "net$", "net/http", "syscall", "unsafe", "plugin", "math/rand"];
 
+/** The forbidigo findings of a pure library's own patterns, by the text golangci-lint prints. */
+const PURE_ONLY = "pattern `\\^(time|panic)";
+
 /** What a pure library's code may not call: the clock, a panic, and the printing forbidigo forbids
  * by default. */
 const IMPURE_CALLS = [
@@ -300,6 +303,8 @@ function golangci(p: GoProject): string {
   const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
   const pure = p.library && p.offers.includes("pure");
   const deny = IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" }));
+  // the module itself and its packages, never another module whose path starts the same way
+  const own = [`${p.module}$`, `${p.module}/`];
   const kit = {
     "list-mode": "strict",
     files: ["**/internal/kit/**"],
@@ -308,13 +313,13 @@ function golangci(p: GoProject): string {
   const library = {
     "list-mode": "strict",
     files: ["$all", "!$test", "!**/cmd/**"],
-    allow: ["$gostd", p.module],
+    allow: ["$gostd", ...own],
     ...(pure ? { deny } : {}),
   };
   const libraryTests = {
     "list-mode": "strict",
     files: ["$test", "!**/cmd/**"],
-    allow: ["$gostd", p.module, ...testModules],
+    allow: ["$gostd", ...own, ...testModules],
   };
   const config = {
     linters: {
@@ -326,14 +331,24 @@ function golangci(p: GoProject): string {
             ...(p.library ? { library, "library-tests": libraryTests } : {}),
           },
         },
-        ...(pure ? { forbidigo: { forbid: IMPURE_CALLS.map((pattern) => ({ pattern })) } } : {}),
+        // with types, an alias such as clock.Now is still time.Now
+        ...(pure
+          ? {
+              forbidigo: {
+                "analyze-types": true,
+                forbid: IMPURE_CALLS.map((pattern) => ({ pattern })),
+              },
+            }
+          : {}),
       },
       ...(pure
         ? {
             exclusions: {
+              // only the library's own patterns are lifted outside its code: a profile's forbidigo
+              // rules keep holding in cmd/ and in tests
               rules: [
-                { path: "(^|/)cmd/", linters: ["forbidigo"] },
-                { path: "_test\\.go$", linters: ["forbidigo"] },
+                { path: "(^|/)cmd/", linters: ["forbidigo"], text: PURE_ONLY },
+                { path: "_test\\.go$", linters: ["forbidigo"], text: PURE_ONLY },
               ],
             },
           }
@@ -495,9 +510,8 @@ function files(project: Project): WantedFile[] {
     path: `cmd/${p.name}/internal/kit/${file}`,
     content,
   }));
-  return [
-    { path: ".gitignore", content: "dist/\ngo.work\ngo.work.sum\n" },
-    { path: ".gitattributes", content: "testdata/** -text\n" },
+  // what init writes once and the project then makes its own: never a question on a later run
+  const seeds: WantedFile[] = [
     { path: "README.md", content: readme(p) },
     ...(p.cli
       ? [
@@ -509,12 +523,17 @@ function files(project: Project): WantedFile[] {
       : []),
     ...(p.library
       ? [
-          { path: `${p.pkg}.go`, content: LIBRARY(p) },
+          { path: "words.go", content: LIBRARY(p) },
           { path: "words_test.go", content: LIBRARY_TEST(p) },
         ]
       : []),
-    { path: ".golangci.json", content: golangci(p) },
     ...chosen(p).flatMap((offer) => offer.files(p)),
+  ];
+  return [
+    { path: ".gitignore", content: "dist/\ngo.work\ngo.work.sum\n" },
+    { path: ".gitattributes", content: "testdata/** -text\n" },
+    { path: ".golangci.json", content: golangci(p) },
+    ...seeds.map((file) => ({ ...file, seed: true as const })),
   ];
 }
 
@@ -529,15 +548,23 @@ function setup(project: Project): Command[] {
   const tools = latest(offers.flatMap((offer) => offer.tools ?? []));
   const modules = latest(offers.flatMap((offer) => offer.testModules ?? []));
   return [
-    { argv: ["go", "mod", "init", p.module], cwd: ".", env: LOCAL },
+    { argv: ["go", "mod", "init", p.module], cwd: ".", env: LOCAL, creates: "go.mod" },
     { argv: ["go", "mod", "edit", `-go=${p.version}`], cwd: ".", env: LOCAL },
     ...(tools.length > 0
       ? [
-          { argv: ["go", "mod", "init", `${p.module}/tools`], cwd: "tools", env: LOCAL },
+          {
+            argv: ["go", "mod", "init", `${p.module}/tools`],
+            cwd: "tools",
+            env: LOCAL,
+            creates: "tools/go.mod",
+          },
           { argv: ["go", "get", "-tool", "-modfile=tools/go.mod", ...tools], cwd: ".", env: LOCAL },
         ]
       : []),
-    ...(modules.length > 0 ? [{ argv: ["go", "get", ...modules], cwd: ".", env: LOCAL }] : []),
+    // go@<version> holds the minimum the person chose: a module that needs a newer Go fails here
+    ...(modules.length > 0
+      ? [{ argv: ["go", "get", `go@${p.version}`, ...modules], cwd: ".", env: LOCAL }]
+      : []),
     { argv: ["go", "mod", "tidy"], cwd: ".", env: LOCAL },
   ];
 }
@@ -560,7 +587,43 @@ export const GO_STACK: Stack = {
   offers: OFFERS,
   asksModule: true,
   asksVersion: true,
-  marker: "go.mod",
+  marker: ".qsm-stack/setup-go",
   files,
   setup,
+  refuse: (project) => {
+    const pkg = packageOf(project.module);
+    return GO_KEYWORDS.has(pkg)
+      ? [
+          `module:go: its last word gives the package name '${pkg}', a Go keyword; choose another path`,
+        ]
+      : [];
+  },
 };
+
+const GO_KEYWORDS = new Set([
+  "break",
+  "case",
+  "chan",
+  "const",
+  "continue",
+  "default",
+  "defer",
+  "else",
+  "fallthrough",
+  "for",
+  "func",
+  "go",
+  "goto",
+  "if",
+  "import",
+  "interface",
+  "map",
+  "package",
+  "range",
+  "return",
+  "select",
+  "struct",
+  "switch",
+  "type",
+  "var",
+]);

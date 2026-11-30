@@ -26,6 +26,8 @@ export interface Choices {
 export interface WantedFile {
   readonly path: string;
   readonly content: string;
+  /** written once, when absent; the project owns it from then on and it is never a question */
+  readonly seed?: true;
 }
 
 /** gitleaks with its own rule set: the config the secrets gate needs to run at all. */
@@ -43,7 +45,9 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
   });
   const typescript = choices.languages.includes("ts");
   const files: WantedFile[] = [
-    ...(typescript ? Object.entries(KIT_DATA).map(([path, content]) => ({ path, content })) : []),
+    ...(typescript
+      ? Object.entries(KIT_DATA).map(([path, content]) => ({ path, content, seed: true as const }))
+      : []),
     ...(choices.created === null
       ? []
       : (STACKS[choices.created.language]?.files(choices.created.project) ?? [])),
@@ -57,6 +61,7 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
   // two sources of one path become one file: the later is merged into the earlier where the file
   // has a merge, and replaces it where it has none
   const byPath = new Map<string, string>();
+  const seeds = new Set(files.filter((file) => file.seed === true).map((file) => file.path));
   for (const { path, content } of files) {
     const earlier = byPath.get(path);
     byPath.set(
@@ -64,7 +69,9 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
       earlier === undefined ? content : (mergeOf(path, earlier, content) ?? content),
     );
   }
-  return [...byPath].map(([path, content]) => ({ path, content }));
+  return [...byPath].map(([path, content]) =>
+    seeds.has(path) ? { path, content, seed: true as const } : { path, content },
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

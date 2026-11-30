@@ -3,7 +3,7 @@
 // qsm-stack (bun run build).
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir } from "../../lib/fixtures/sandbox.ts";
 
@@ -47,6 +47,7 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
   const tested = sh(dir, ["go", "test", "./..."]);
   const lint = sh(dir, ["golangci-lint", "run", "--show-stats=false", "./..."]);
   const usage = sh(dir, ["./dist/demo-tool", "nope", "--json"]);
+  const extra = sh(dir, ["./dist/demo-tool", "doctor", "extra", "--json"]);
   const deps = sh(dir, ["go", "list", "-deps", "."]);
   sh(dir, ["git", "add", "-A"]);
   const check = sh(dir, [process.execPath, CLI, "check"]);
@@ -59,6 +60,7 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
   expect(lint.exit).toBe(0);
   expect(JSON.parse(usage.stdout)).toMatchObject({ code: "usage", exit: 2 });
   expect(usage.exit).toBe(2);
+  expect(extra.exit).toBe(2);
   expect(deps.stdout).not.toContain("/cmd/");
   const mod = readFileSync(join(dir, "go.mod"), "utf8");
   expect(mod).toContain("\ngo 1.26.0\n");
@@ -81,4 +83,32 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
         .map((line) => line.split(/\s+/)[0]),
     ),
   ).toEqual(new Set(["unchanged"]));
+
+  // later runs: the person's own edit of a seed file is no question, a changed answer applies,
+  // and a setup cut short before its marker runs again
+  writeFileSync(join(dir, "words.go"), "package demotool\n");
+  const hooks = join(sandboxDir("qsm-stack-init-go-answers-"), "hooks.json");
+  writeFileSync(hooks, JSON.stringify({ ...ANSWERS, "git-hooks": "install" }));
+  const changed = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", hooks]);
+  rmSync(join(dir, ".qsm-stack/setup-go"));
+  const resumed = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", hooks]);
+
+  expect(changed.exit).toBe(0);
+  expect(readFileSync(join(dir, "words.go"), "utf8")).toBe("package demotool\n");
+  expect(resumed.exit).toBe(0);
+  expect(resumed.stdout).toContain("done      run:.:go mod tidy");
+  expect(resumed.stdout).not.toContain("go mod init example.com/demo-tool\n");
 }, 600_000);
+
+test("a module path whose last word is a Go keyword is refused before anything is written", () => {
+  const dir = join(sandboxDir("qsm-stack-init-go-"), "demo-tool");
+  mkdirSync(dir);
+  const answers = join(sandboxDir("qsm-stack-init-go-answers-"), "answers.json");
+  writeFileSync(answers, JSON.stringify({ ...ANSWERS, "module:go": "example.com/type" }));
+
+  const applied = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", answers]);
+
+  expect(applied.exit).toBe(2);
+  expect(applied.stderr).toContain("'type', a Go keyword");
+  expect(readdirSync(dir)).toEqual([]);
+});

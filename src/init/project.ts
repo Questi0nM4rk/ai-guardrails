@@ -153,6 +153,9 @@ function projectFiles(name: string): WantedFile[] {
   ];
 }
 
+/** The files a new project makes its own after init wrote them once. */
+const SEEDS = new Set(["README.md", "qsm.json", "src/cli.ts", "src/cli.test.ts"]);
+
 export const TS_STACK: Stack = {
   label: "TypeScript",
   kinds: [
@@ -166,6 +169,9 @@ export const TS_STACK: Stack = {
   offers: [],
   asksModule: false,
   asksVersion: false,
-  files: (project) => projectFiles(project.name),
+  files: (project) =>
+    projectFiles(project.name).map((file) =>
+      SEEDS.has(file.path) ? { ...file, seed: true as const } : file,
+    ),
   setup: () => [],
 };

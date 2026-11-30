@@ -300,7 +300,7 @@ const MERGE = {
 function fileQuestions(repo: RepoFacts, choices: Choices): Question[] {
   return wantedFiles(repo, choices).flatMap((file): Question[] => {
     const existing = repo.existing[file.path];
-    if (existing === undefined || existing === file.content) {
+    if (existing === undefined || existing === file.content || file.seed === true) {
       return [];
     }
     const mergeable = mergeOf(file.path, existing, file.content) !== null;
@@ -406,12 +406,25 @@ function wrongTogether(repo: RepoFacts, answers: Answers): string[] {
         ]
       : []),
     ...(noKind ? [`${kindsId}: pick at least one`] : []),
+    ...refusals(repo, answers),
     ...(isProjectName(repo.name)
       ? []
       : [
           `use: a new project is named after its directory, and '${repo.name}' cannot be a package and binary name (lower case letters, digits, '.', '_', '-'); rename the directory`,
         ]),
   ];
+}
+
+/** What the stack refuses in the project the answers describe, once its questions are answered. */
+function refusals(repo: RepoFacts, answers: Answers): string[] {
+  const created = createdIn(answers);
+  const project = projectOf(repo, answers);
+  const answered = stackQuestions(repo, answers).every((question) =>
+    Object.hasOwn(answers, question.id),
+  );
+  return created === null || project === null || !answered
+    ? []
+    : (created.stack.refuse?.(project.project) ?? []);
 }
 
 /** A decision about a file or a hook that is no question now because nothing differs any more:

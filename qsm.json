@@ -124,6 +124,12 @@
             "type": "string",
             "positional": true,
             "description": "the remote a pre-push hook pushes to (git's first argument to the hook)"
+          },
+          {
+            "name": "url",
+            "type": "string",
+            "positional": true,
+            "description": "the remote's URL, git's second argument to the hook; not read"
           }
         ]
       },

@@ -496,7 +496,13 @@ function linesNaming(output: string, paths: readonly string[]): string[] {
 }
 
 /** One checker's answer. */
-export type Verdict = { check: string; summary: string; lines?: string[] } & (
+export type Verdict = {
+  check: string;
+  summary: string;
+  lines?: string[];
+  /** compared with no reference, so worse also on a tree that has none */
+  absolute?: true;
+} & (
   | { kind: "measured"; pass: boolean }
   | { kind: "skipped" | "missing-binary" | "missing-config" | "not-measured" | "offline" }
 );
@@ -528,7 +534,8 @@ export function headline(verdict: Verdict): string {
 
 /** The files of `side` that are in `set` and of a type `spec` covers. */
 function narrow(side: Side, spec: CheckSpec, set: ReadonlySet<string>): Side {
-  const scoped = side.files.filter((f) => set.has(f));
+  // an absolute checker judges the whole tree, whatever set the run was given
+  const scoped = spec.absolute === true ? side.files : side.files.filter((f) => set.has(f));
   return { root: side.root, files: matchingFiles(side.root, scoped, spec.extensions, spec.names) };
 }
 
@@ -1101,7 +1108,13 @@ async function verdictFor(
   // a run without the network is a warning: it blocks nothing, and its summary says why
   const verdict: Verdict =
     result.kind === "measured"
-      ? { check: spec.name, kind: "measured", pass: result.pass, summary: result.summary }
+      ? {
+          check: spec.name,
+          kind: "measured",
+          pass: result.pass,
+          summary: result.summary,
+          ...(spec.absolute === true ? { absolute: true as const } : {}),
+        }
       : {
           check: spec.name,
           kind: result.kind,
