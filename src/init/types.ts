@@ -30,6 +30,9 @@ export interface RepoFacts {
   readonly recorded: GatesConfig | null;
   /** the harnesses whose directory this repository already has */
   readonly harnesses: readonly string[];
+  /** the language version each installed toolchain speaks, as a project names its minimum:
+   * `{ go: "1.27.0" }`; a language whose toolchain is absent has none */
+  readonly versions: Readonly<Partial<Record<Language, string>>>;
   /** the absolute path of the installed guard, found on PATH; null when it is not installed */
   readonly guard: string | null;
   /** the git hook points that already hold a hook of the project's own */

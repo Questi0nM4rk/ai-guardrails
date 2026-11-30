@@ -343,7 +343,11 @@ export type CheckSpec = {
   /** Why the binary on PATH cannot serve this repository, or null when it can: such a checker is
    * missing, as one whose binary is absent. */
   unmet?: (root: string) => string | null;
-  /** Compared with no reference: any finding is worse, whoever brought it. */
+  /** The args builder is handed a fresh directory of the run's own, removed after it: where a tool
+   * writes what nobody reads. */
+  ownDir?: true;
+  /** Compared with no reference: any finding is worse, whoever brought it. It runs whenever its
+   * point runs, whatever changed. */
   absolute?: true;
   /** Whether a run that could not be read failed for want of the network: it is then a warning,
    * never a block. */
@@ -906,6 +910,9 @@ const SPECS: readonly CheckSpec[] = [
       ".golangci.json",
       "--output.json.path=stdout",
       "--show-stats=false",
+      // its defaults cap issues per linter and per text, which would hide a new one
+      "--max-issues-per-linter=0",
+      "--max-same-issues=0",
       "./...",
     ],
     count: (stdout, _stderr, exitCode) => countGolangci(stdout, exitCode),
@@ -919,7 +926,10 @@ const SPECS: readonly CheckSpec[] = [
     binary: "go",
     install: GO_INSTALL,
     configFiles: GO_FILES,
-    args: () => ["build", "./..."],
+    // a module of one main package would write its binary into the tree: it goes into the run's
+    // own directory instead
+    ownDir: true,
+    args: (_files, _root, dir) => ["build", "-o", `${reportDirOf(dir)}/`, "./..."],
     count: (_stdout, stderr, exitCode) => countGoBuild(stderr, exitCode),
   },
   {
@@ -962,7 +972,9 @@ const SPECS: readonly CheckSpec[] = [
     absolute: true,
     notStored: "it reads the vulnerability database over the network",
     offline: (stderr) =>
-      /creating client|dial tcp|no such host|network is unreachable/.test(stderr),
+      /creating client|dial tcp|no such host|network is unreachable|connection refused|i\/o timeout|TLS handshake|503 Service Unavailable/.test(
+        stderr,
+      ),
     args: () => ["-json", "./..."],
     count: (stdout, _stderr, exitCode) => countGovulncheck(stdout, exitCode),
   },
@@ -1216,7 +1228,8 @@ function goTooOld(root: string): string | null {
   } catch {
     return null;
   }
-  const line = /^go\s+(\S+)\s*$/m.exec(mod);
+  // the directive may carry a comment: `go 1.99.0 // minimum version`
+  const line = /^go\s+(\d[^\s/]*)/m.exec(mod);
   const wanted = line === null ? null : versionOf(line[1] ?? "");
   const local = localGo();
   if (wanted === null || local === null) {

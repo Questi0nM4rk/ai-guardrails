@@ -230,10 +230,12 @@ func BenchmarkWords(b *testing.B) {
     tools: ["golang.org/x/exp/cmd/apidiff"],
     files: () => [],
     use: (p) => [
-      `git worktree add ../${p.name}-base "$(git describe --tags --abbrev=0)"`,
-      `(cd ../${p.name}-base && ${TOOL} apidiff -m -w ../${p.name}.api ${p.module})`,
-      `${TOOL} apidiff -m -incompatible ../${p.name}.api ${p.module}`,
-      `git worktree remove ../${p.name}-base`,
+      "# the exported API against the last tag; before the first tag there is no API to keep",
+      'base="$(git describe --tags --abbrev=0)" && tmp="$(mktemp -d)"',
+      'git worktree add "$tmp/base" "$base"',
+      `(cd "$tmp/base" && ${TOOL} apidiff -m -w "$tmp/api" ${p.module})`,
+      `${TOOL} apidiff -m -incompatible "$tmp/api" ${p.module}`,
+      'git worktree remove "$tmp/base" && rm -r "$tmp"',
     ],
   },
   {
@@ -272,8 +274,17 @@ builds:
   },
 ];
 
-/** The standard-library packages a pure library's code may not import. */
-const IMPURE = ["os", "os/exec", "net", "syscall", "unsafe", "plugin", "math/rand"];
+/** The standard-library packages a pure library's code may not import; `net$` is net itself, so
+ * net/url and net/netip stay allowed. */
+const IMPURE = ["os", "os/exec", "net$", "net/http", "syscall", "unsafe", "plugin", "math/rand"];
+
+/** What a pure library's code may not call: the clock, a panic, and the printing forbidigo forbids
+ * by default. */
+const IMPURE_CALLS = [
+  "^(fmt\\.Print(|f|ln)|print|println)$",
+  "^time\\.(Now|Since|Until)$",
+  "^panic$",
+];
 
 function chosen(p: GoProject): GoOffer[] {
   return OFFERS.filter(
@@ -281,33 +292,52 @@ function chosen(p: GoProject): GoOffer[] {
   );
 }
 
-/** What the library's files may import: the standard library and the module itself; its tests
- * add the modules the chosen offers bring; `cmd/` has no rule. */
-function depguard(p: GoProject): string {
+/** The import rules of the chosen kinds: the kit of a CLI imports the standard library only; the
+ * library's code the standard library and the module itself, its tests also the modules the
+ * chosen offers bring; the rest of `cmd/` has no rule. A pure library also may not call what
+ * IMPURE_CALLS names, in its code and nowhere else. */
+function golangci(p: GoProject): string {
   const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
-  const pure = p.offers.includes("pure")
-    ? { deny: IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" })) }
-    : {};
+  const pure = p.library && p.offers.includes("pure");
+  const deny = IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" }));
+  const kit = {
+    "list-mode": "strict",
+    files: ["**/internal/kit/**"],
+    allow: ["$gostd"],
+  };
+  const library = {
+    "list-mode": "strict",
+    files: ["$all", "!$test", "!**/cmd/**"],
+    allow: ["$gostd", p.module],
+    ...(pure ? { deny } : {}),
+  };
+  const libraryTests = {
+    "list-mode": "strict",
+    files: ["$test", "!**/cmd/**"],
+    allow: ["$gostd", p.module, ...testModules],
+  };
   const config = {
     linters: {
-      enable: ["depguard"],
+      enable: ["depguard", ...(pure ? ["forbidigo"] : [])],
       settings: {
         depguard: {
           rules: {
-            library: {
-              "list-mode": "strict",
-              files: ["$all", "!$test", "!**/cmd/**"],
-              allow: ["$gostd", p.module],
-              ...pure,
-            },
-            "library-tests": {
-              "list-mode": "strict",
-              files: ["$test", "!**/cmd/**"],
-              allow: ["$gostd", p.module, ...testModules],
-            },
+            ...(p.cli ? { kit } : {}),
+            ...(p.library ? { library, "library-tests": libraryTests } : {}),
           },
         },
+        ...(pure ? { forbidigo: { forbid: IMPURE_CALLS.map((pattern) => ({ pattern })) } } : {}),
       },
+      ...(pure
+        ? {
+            exclusions: {
+              rules: [
+                { path: "(^|/)cmd/", linters: ["forbidigo"] },
+                { path: "_test\\.go$", linters: ["forbidigo"] },
+              ],
+            },
+          }
+        : {}),
     },
   };
   return `${JSON.stringify(config, null, 2)}\n`;
@@ -444,6 +474,9 @@ it would have no reason to exist.
 \`\`\`bash
 ${lines.join("\n")}
 \`\`\`
+
+The commit hook runs golangci-lint, the build and the module check; the push hook adds the tests
+and govulncheck. \`qsm-stack check --at pre-push\` runs what a push runs.
 `;
 }
 
@@ -478,9 +511,9 @@ function files(project: Project): WantedFile[] {
       ? [
           { path: `${p.pkg}.go`, content: LIBRARY(p) },
           { path: "words_test.go", content: LIBRARY_TEST(p) },
-          { path: ".golangci.json", content: depguard(p) },
         ]
       : []),
+    { path: ".golangci.json", content: golangci(p) },
     ...chosen(p).flatMap((offer) => offer.files(p)),
   ];
 }
@@ -497,6 +530,7 @@ function setup(project: Project): Command[] {
   const modules = latest(offers.flatMap((offer) => offer.testModules ?? []));
   return [
     { argv: ["go", "mod", "init", p.module], cwd: ".", env: LOCAL },
+    { argv: ["go", "mod", "edit", `-go=${p.version}`], cwd: ".", env: LOCAL },
     ...(tools.length > 0
       ? [
           { argv: ["go", "mod", "init", `${p.module}/tools`], cwd: "tools", env: LOCAL },
@@ -525,6 +559,7 @@ export const GO_STACK: Stack = {
   recommendedKinds: ["cli"],
   offers: OFFERS,
   asksModule: true,
+  asksVersion: true,
   marker: "go.mod",
   files,
   setup,

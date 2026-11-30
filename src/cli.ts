@@ -80,9 +80,16 @@ function judged(verdicts: readonly Verdict[], hasReference: boolean, data: objec
     const next = failed.some((v) => v.kind === "missing-binary") ? RUN_DOCTOR : RUN_INIT;
     return fail("missing", summaries(failed), { ...data, next });
   }
-  return blocked.length > 0
-    ? fail("blocked", summaries(blocked), { ...data, next: RUN_AGAIN })
-    : ok(data);
+  if (blocked.length > 0) {
+    return fail("blocked", summaries(blocked), { ...data, next: RUN_AGAIN });
+  }
+  const measured = verdicts.filter((v) => v.kind === "measured");
+  return ok(
+    data,
+    measured.length === 0
+      ? "no checker ran: nothing a selected checker covers differs"
+      : `${measured.length} checker(s) measured, none worse: ${summaries(measured)}`,
+  );
 }
 
 const check: Handler = async (call) => {
@@ -206,7 +213,14 @@ const hook: Handler = async (call) => {
 
 const suppressions: Handler = (call) => ok(undefined, suppressionReport(stringList(call, "file")));
 
-const probeTool: Handler = (call) => ok(undefined, probe(resolve(dirOf(call))));
+/** The contracts the probe judges a binary by. */
+const PROBED = [1, 2, 3, 5, 6, 7, 9];
+
+const probeTool: Handler = (call) => {
+  const report = probe(resolve(dirOf(call)));
+  const findings = report === "" ? 0 : report.split("\n").length;
+  return ok({ contracts: PROBED, findings }, report);
+};
 
 const handlers = {
   ...initHandlers,

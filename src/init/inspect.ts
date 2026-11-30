@@ -1,6 +1,7 @@
 // What init reads from the directory before it asks anything: the one impure step in front of
 // the pure ones.
 
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Glob } from "bun";
@@ -50,6 +51,7 @@ function candidatePaths(name: string): string[] {
           .files({
             name,
             module: name,
+            version: "",
             kinds: stack.kinds.map((kind) => kind.id),
             offers: stack.offers.map((offer) => offer.id),
           })
@@ -82,6 +84,17 @@ function recordedGates(dir: string): GatesConfig | null {
   }
 }
 
+/** The language version of the go on PATH, `1.27.0` for go1.27.4: the minimum a new module
+ * names, never the patch this machine happens to have. */
+function goVersion(): { go?: string } {
+  const said = spawnSync("go", ["env", "GOVERSION"], {
+    encoding: "utf8",
+    env: { ...process.env, GOTOOLCHAIN: "local" },
+  });
+  const m = said.status === 0 ? /^go(\d+)\.(\d+)/.exec(said.stdout) : null;
+  return m === null ? {} : { go: `${m[1]}.${m[2]}.0` };
+}
+
 /** The facts of `target`, read once. */
 export function inspect(target: string): RepoFacts {
   const dir = resolve(target);
@@ -90,7 +103,7 @@ export function inspect(target: string): RepoFacts {
   const files = ownFiles(dir, git);
   const detected = languagesIn(dir, files);
   const sources = files.filter((file) =>
-    /\.(tsx?|jsx?|mjs|cjs|py|rs|cs|sh|bash|zsh|fish)$/.test(file),
+    /\.(tsx?|jsx?|mjs|cjs|py|rs|cs|go|sh|bash|zsh|fish)$/.test(file),
   );
   const existing = Object.fromEntries(
     candidatePaths(name)
@@ -106,6 +119,7 @@ export function inspect(target: string): RepoFacts {
     existing,
     recorded: recordedGates(dir),
     harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],
+    versions: goVersion(),
     guard: Bun.which(GUARD_NAME),
     foreignHooks: git ? foreignHooks(dir) : [],
   };

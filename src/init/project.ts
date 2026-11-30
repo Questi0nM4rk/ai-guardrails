@@ -165,6 +165,7 @@ export const TS_STACK: Stack = {
   recommendedKinds: ["cli"],
   offers: [],
   asksModule: false,
+  asksVersion: false,
   files: (project) => projectFiles(project.name),
   setup: () => [],
 };

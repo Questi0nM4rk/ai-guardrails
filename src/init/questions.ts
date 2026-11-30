@@ -199,11 +199,13 @@ function projectOf(
   }
   const { language, stack } = created;
   const module = answers[`module:${language}`];
+  const version = answers[`version:${language}`];
   return {
     language,
     project: {
       name: repo.name,
       module: typeof module === "string" ? module : repo.name,
+      version: typeof version === "string" ? version : "",
       kinds: kindsOf(stack, language, answers),
       offers: listOf(answers[`offers:${language}`]),
     },
@@ -226,6 +228,18 @@ function stackQuestions(repo: RepoFacts, answers: Answers): Question[] {
           prompt: `The ${stack.label} module path (one word, no spaces)?`,
           options: [],
           recommended: [repo.name],
+        },
+      ]
+    : [];
+  const known = repo.versions[language];
+  const version: Question[] = stack.asksVersion
+    ? [
+        {
+          id: `version:${language}`,
+          kind: "text",
+          prompt: `The minimum ${stack.label} version the project declares (every user of it needs at least this one)?`,
+          options: [],
+          recommended: known === undefined ? [] : [known],
         },
       ]
     : [];
@@ -255,7 +269,7 @@ function stackQuestions(repo: RepoFacts, answers: Answers): Question[] {
           },
         ]
       : [];
-  return [...module, ...kinds, ...offered];
+  return [...module, ...version, ...kinds, ...offered];
 }
 
 /** The answers read into what they decide; the caller has made sure each is valid. */

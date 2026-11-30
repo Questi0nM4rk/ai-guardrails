@@ -27,6 +27,8 @@ export interface Project {
   readonly name: string;
   /** the module path, for a stack that asks it; the name otherwise */
   readonly module: string;
+  /** the minimum language version, for a stack that asks it; empty otherwise */
+  readonly version: string;
   readonly kinds: readonly string[];
   readonly offers: readonly string[];
 }
@@ -46,6 +48,8 @@ export interface Stack {
   readonly offers: readonly Offer[];
   /** whether init asks a module path (`module:<language>`) */
   readonly asksModule: boolean;
+  /** whether init asks the minimum language version (`version:<language>`) */
+  readonly asksVersion: boolean;
   /** the file the setup commands create; when it exists the setup has run and runs no more */
   readonly marker?: string;
   readonly files: (project: Project) => WantedFile[];

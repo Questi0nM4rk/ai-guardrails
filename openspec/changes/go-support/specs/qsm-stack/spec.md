@@ -119,14 +119,17 @@ rules. The project SHALL build, and `qsm-stack check` SHALL pass on its first co
 
 #### Scenario: The kit adds no module to the library
 
-- **WHEN** the created project's library package is listed with `go list -deps`
-- **THEN** no package under `cmd/` SHALL be in the list, and `go.mod` SHALL require no tool
+- **WHEN** the created project's library package is listed with `go list -deps`, and a staged
+  change makes a kit file import a module
+- **THEN** no package under `cmd/` SHALL be in the list, `go.mod` SHALL require no tool, and
+  `check` SHALL name the kit's `depguard` rule
 
 #### Scenario: A pure library cannot reach the world
 
 - **WHEN** the offer `pure` is chosen and a staged change makes a non-test file of the library
-  import `os`
-- **THEN** `check` SHALL exit 3 and name `golangci-lint` and the import
+  import `os` or call `time.Now`
+- **THEN** `check` SHALL exit 3 and name `golangci-lint` with `depguard` or `forbidigo`, and
+  `net/url` SHALL stay allowed
 
 #### Scenario: A library only gets no binary
 
@@ -146,7 +149,9 @@ SHALL end `failed`, and no later command SHALL run.
 ### Requirement: Init asks for the module path and leaves an existing Go repository's files alone
 
 For a new Go project `init` SHALL ask for the module path as a question `module:go` of kind
-`text`, with the directory's name as the recommended answer. In an existing repository `init`
+`text`, with the directory's name as the recommended answer, and for the minimum Go version as
+`version:go`, with the language version of the go on `PATH` (`1.27.0` for go1.27.4) as the
+recommended answer, which `go.mod` then names. In an existing repository `init`
 SHALL write no `go.mod`, `go.sum`, `.go` file or anything under `testdata/`, run no command and use
 no network: it writes the profile's configs and the gate selection.
 

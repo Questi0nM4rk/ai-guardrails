@@ -344,16 +344,27 @@ async function scoreFiles(
   const argsFor = (files: readonly string[]) => spec.args(files, side.root, undefined, side.rules);
   const { reportFile } = spec;
   const perFile = spec.eachFile === true && spec.groupBy === undefined;
+  const inOwnDir = (files: readonly string[]): Promise<Score> =>
+    withScratchDir(REPORT_SCRATCH_PREFIX, (dir) =>
+      readOne({
+        spec,
+        root: side.root,
+        args: spec.args(files, side.root, dir, side.rules),
+        timeoutMs,
+      }),
+    );
   const scoreOf = (files: readonly string[]): Promise<Score> =>
-    reportFile === undefined
-      ? readOne({
-          spec,
-          root: side.root,
-          args: argsFor(files),
-          timeoutMs,
-          ...(perFile ? { where: `${files[0]}: ` } : {}),
-        })
-      : scoreWithReport(spec, reportFile, side, files, timeoutMs);
+    spec.ownDir === true
+      ? inOwnDir(files)
+      : reportFile === undefined
+        ? readOne({
+            spec,
+            root: side.root,
+            args: argsFor(files),
+            timeoutMs,
+            ...(perFile ? { where: `${files[0]}: ` } : {}),
+          })
+        : scoreWithReport(spec, reportFile, side, files, timeoutMs);
   const groups = groupsOf(spec, side);
   const scores = await mapLimit(groups, JOBS, (files) => through(files, () => scoreOf(files)));
   return merged(groups, scores, perFile);
@@ -487,7 +498,7 @@ function linesNaming(output: string, paths: readonly string[]): string[] {
 /** One checker's answer. */
 export type Verdict = { check: string; summary: string; lines?: string[] } & (
   | { kind: "measured"; pass: boolean }
-  | { kind: "skipped" | "missing-binary" | "missing-config" | "not-measured" }
+  | { kind: "skipped" | "missing-binary" | "missing-config" | "not-measured" | "offline" }
 );
 
 const warn = say;
@@ -718,7 +729,8 @@ function applicability(
   scope: { at: Point; languages: readonly Language[] | undefined },
 ): Applicable | null {
   const covered = matchingFiles(root, changed, spec.extensions, spec.names).length;
-  if (covered === 0) {
+  // an absolute checker judges the whole tree, so a change it does not cover still runs it
+  if (covered === 0 && spec.absolute !== true) {
     return null;
   }
   if (!selectedAt(spec, scope.at)) {
@@ -1088,7 +1100,7 @@ async function verdictFor(
       ? { check: spec.name, kind: "measured", pass: result.pass, summary: result.summary }
       : {
           check: spec.name,
-          kind: result.kind === "offline" ? "skipped" : "not-measured",
+          kind: result.kind,
           summary: result.summary,
         };
   const lines = verdictLines(result, context.changed, context.all);

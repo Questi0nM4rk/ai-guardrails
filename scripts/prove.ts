@@ -9,6 +9,7 @@
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -264,6 +265,172 @@ hold(
     !readFileSync(join(opencode, "package.json"), "utf8").includes("build:guard"),
   wired,
   named,
+);
+
+// 9. a new Go project through the agent door: both kinds, the recommended offers and a pure
+// library; it builds, its binary keeps the outcome contract, check passes, the first commit goes
+// through the hook
+const goProject = join(root, "proof-go");
+mkdirSync(goProject);
+const goAnswers: Record<string, string | readonly string[]> = {};
+for (;;) {
+  writeFileSync(answersFile, JSON.stringify(goAnswers));
+  const asked = run(
+    ["qsm-stack", "init", "questions", goProject, "--answers", answersFile, "--json"],
+    {
+      cwd: goProject,
+    },
+  );
+  const open = openQuestions(asked.stdout);
+  if (open.length === 0) {
+    break;
+  }
+  for (const question of open) {
+    const recommended =
+      question.kind === "many" ? question.recommended : (question.recommended[0] ?? "");
+    const chosen: Record<string, string | readonly string[]> = {
+      languages: ["go"],
+      harnesses: [],
+      "kinds:go": ["cli", "library"],
+      "offers:go": [...question.recommended, "pure"],
+    };
+    goAnswers[question.id] = chosen[question.id] ?? recommended;
+  }
+}
+const goApplied = run(["qsm-stack", "init", "apply", goProject, "--answers", answersFile], {
+  cwd: goProject,
+});
+hold(
+  "init creates the Go project and runs its setup",
+  goApplied.exit === 0,
+  goApplied,
+  lineWith(goApplied.stdout, "go mod tidy"),
+);
+const goBuilt = run(["go", "build", "-o", "dist/proof-go", "./cmd/proof-go"], { cwd: goProject });
+const goUsage = run(["./dist/proof-go", "nope", "--json"], { cwd: goProject });
+hold(
+  "it builds, and an undeclared verb is usage, exit 2",
+  goBuilt.exit === 0 && goUsage.exit === 2,
+  goUsage,
+  goUsage.stdout.slice(0, 110),
+);
+run(["git", "add", "-A"], { cwd: goProject });
+const goFirst = run(["qsm-stack", "check"], { cwd: goProject });
+hold(
+  "check passes on the new Go project",
+  goFirst.exit === 0,
+  goFirst,
+  `exit ${String(goFirst.exit)}`,
+);
+const goCommit = run(
+  [
+    "git",
+    "-c",
+    "user.name=proof",
+    "-c",
+    "user.email=proof@example.com",
+    "commit",
+    "-q",
+    "-m",
+    "first",
+  ],
+  { cwd: goProject },
+);
+hold(
+  "the Go commit passes the pre-commit hook",
+  goCommit.exit === 0 && goCommit.stderr.includes("[pre-commit] checks"),
+  goCommit,
+  lineWith(goCommit.stderr, "[pre-commit] checks"),
+);
+
+// 10. the pure library reaches the world: depguard names the import and check is worse
+writeFileSync(
+  join(goProject, "remove.go"),
+  'package proofgo\n\nimport (\n\t"os"\n\t"time"\n)\n\n// Remove removes the file x when the clock says so.\nfunc Remove() error {\n\tif time.Now().IsZero() {\n\t\treturn nil\n\t}\n\treturn os.Remove("x")\n}\n',
+);
+run(["git", "add", "-A"], { cwd: goProject });
+const impure = run(["qsm-stack", "check"], { cwd: goProject });
+hold(
+  "an os import and a clock read in the pure library are worse, named by depguard and forbidigo",
+  impure.exit === 3 && impure.stderr.includes("depguard") && impure.stderr.includes("forbidigo"),
+  impure,
+  lineWith(impure.stderr, "depguard"),
+);
+run(["git", "reset", "-q", "--hard"], { cwd: goProject });
+
+// 11. doctor names golangci-lint when it is not on PATH
+const goBare = run(["qsm-stack", "doctor", "--json"], {
+  cwd: goProject,
+  env: { ...env, PATH: `${DIST}:/usr/bin` },
+});
+const golangci =
+  /\{"check":"golangci-lint"[^}]*"present":false[^}]*\}/.exec(goBare.stdout)?.[0] ?? "";
+hold(
+  "doctor names golangci-lint as missing",
+  goBare.exit === 4 && golangci !== "",
+  goBare,
+  golangci,
+);
+
+// 12. a copy of shell-ast's processor package, set up as an existing project: init writes no Go
+// file, and every Go checker of a push measures it
+const shellAst = "/home/qs_m4rk/.t3/worktrees/shell-ast/qsm-stack-beta-0ce529d0efd30b13";
+const copied = join(root, "shell-ast-copy");
+mkdirSync(copied);
+for (const part of ["go.mod", "go.sum", "processor"]) {
+  cpSync(join(shellAst, part), join(copied, part), { recursive: true });
+}
+run(["git", "init", "-q", "-b", "main"], { cwd: copied });
+writeFileSync(
+  answersFile,
+  JSON.stringify({
+    use: "existing",
+    languages: ["go"],
+    profile: "general",
+    gates: ["checks"],
+    "git-hooks": "skip",
+    harnesses: [],
+  }),
+);
+const converted = run(["qsm-stack", "init", "apply", copied, "--answers", answersFile], {
+  cwd: copied,
+});
+const written = converted.stdout
+  .split("\n")
+  .filter((line) => line.startsWith("created"))
+  .map((line) => line.split(/\s+/)[1]);
+hold(
+  "init sets the copy up and writes no Go file",
+  converted.exit === 0 && written.every((file) => file !== undefined && !file.endsWith(".go")),
+  converted,
+  written.join(", "),
+);
+run(["git", "add", "-A"], { cwd: copied });
+run(
+  [
+    "git",
+    "-c",
+    "user.name=proof",
+    "-c",
+    "user.email=proof@example.com",
+    "commit",
+    "-q",
+    "-m",
+    "base",
+  ],
+  { cwd: copied },
+);
+appendFileSync(join(copied, "processor/main.go"), "\n// a change\n");
+run(["git", "add", "-A"], { cwd: copied });
+const pushed = run(["qsm-stack", "check", "--at", "pre-push"], { cwd: copied });
+const measured = ["golangci-lint", "go-build", "go-mod", "go-test", "govulncheck"].filter((name) =>
+  pushed.stderr.split("\n").some((line) => line.trim().startsWith(`${name}: `)),
+);
+hold(
+  "every Go checker of a push measures the copy",
+  measured.length === 5,
+  pushed,
+  `measured ${measured.join(", ")}; exit ${String(pushed.exit)}`,
 );
 
 rmSync(root, { recursive: true, force: true });

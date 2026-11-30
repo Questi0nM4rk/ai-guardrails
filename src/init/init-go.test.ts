@@ -28,6 +28,7 @@ const ANSWERS = {
   "git-hooks": "skip",
   harnesses: [],
   "module:go": "example.com/demo-tool",
+  "version:go": "1.26.0",
   "kinds:go": ["cli", "library"],
   "offers:go": ["fuzz", "go-cmp", "apidiff", "pure"],
 };
@@ -59,7 +60,9 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
   expect(JSON.parse(usage.stdout)).toMatchObject({ code: "usage", exit: 2 });
   expect(usage.exit).toBe(2);
   expect(deps.stdout).not.toContain("/cmd/");
-  expect(readFileSync(join(dir, "go.mod"), "utf8")).not.toContain("tool ");
+  const mod = readFileSync(join(dir, "go.mod"), "utf8");
+  expect(mod).toContain("\ngo 1.26.0\n");
+  expect(mod).not.toContain("tool ");
   expect(readFileSync(join(dir, "tools/go.mod"), "utf8")).toContain(
     "tool golang.org/x/exp/cmd/apidiff",
   );

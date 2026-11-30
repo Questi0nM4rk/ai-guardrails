@@ -285,6 +285,7 @@ const POLICY: Record<
   "missing-config": { commit: "failed", stop: "warned" },
   "not-measured": { commit: "blocked", stop: "warned" },
   skipped: { commit: null, stop: null },
+  offline: { commit: "warned", stop: "warned" },
 };
 
 const measuredSlot = (held: boolean, hasReference: boolean): "failed" | null =>
@@ -335,7 +336,7 @@ export function checksOutcome(
   sizes: string,
   hasReference: boolean,
 ): GateOutcome {
-  const { failed, blocked } = judge(verdicts, hasReference, "commit");
+  const { failed, blocked, warned } = judge(verdicts, hasReference, "commit");
   if (failed.length > 0) {
     const measured = failed.every((v) => v.kind === "measured") ? true : undefined;
     return fail(
@@ -353,7 +354,7 @@ export function checksOutcome(
       remedy: [sizes, ...describeVerdicts(blocked)],
     };
   }
-  return pass("checks", sizes);
+  return pass("checks", [sizes, ...warned.map((v) => `warning: ${v.summary}`)].join("; "));
 }
 
 /** What a hook run comes to: a failed gate over a blocked one over ok. */
