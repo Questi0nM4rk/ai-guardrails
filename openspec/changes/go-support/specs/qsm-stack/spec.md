@@ -146,12 +146,22 @@ SHALL end `failed`, and no later command SHALL run.
 - **WHEN** `go get` cannot reach the module proxy during `init apply`
 - **THEN** its action SHALL be `failed` with the stderr of `go get`, and `go mod tidy` SHALL not run
 
+### Requirement: Init asks the minimum Go version a new module names
+
+For a new Go project `init` SHALL ask for the minimum Go version as a question `version:go` of kind
+`text`, with the language version of the go on `PATH` as the recommended answer, and `go.mod` SHALL
+name the answer, never the patch of the local toolchain.
+
+#### Scenario: The local patch is not the minimum
+
+- **WHEN** the go on `PATH` is go1.27.4 and `init questions` runs for a new Go project
+- **THEN** `version:go` SHALL recommend `1.27.0`, and the answer `1.26.0` SHALL make `go.mod` say
+  `go 1.26.0`
+
 ### Requirement: Init asks for the module path and leaves an existing Go repository's files alone
 
 For a new Go project `init` SHALL ask for the module path as a question `module:go` of kind
-`text`, with the directory's name as the recommended answer, and for the minimum Go version as
-`version:go`, with the language version of the go on `PATH` (`1.27.0` for go1.27.4) as the
-recommended answer, which `go.mod` then names. In an existing repository `init`
+`text`, with the directory's name as the recommended answer. In an existing repository `init`
 SHALL write no `go.mod`, `go.sum`, `.go` file or anything under `testdata/`, run no command and use
 no network: it writes the profile's configs and the gate selection.
 
