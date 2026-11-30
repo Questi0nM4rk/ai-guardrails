@@ -7,9 +7,6 @@
 The registry SHALL hold the language `go`, detected by `.go` files, with the checkers
 `golangci-lint`, `go-build`, `go-test`, `go-mod` and `govulncheck`. Each is compared like every
 other checker, except `govulncheck`. A Go checker whose binary is absent ends `check` as `missing`.
-The Go checkers SHALL run only in a repository with a `go.mod` at its root; without one each is
-skipped with that reason. `golangci-lint`, `go-build` and `go-mod` run at a commit and a push,
-`go-test` and `govulncheck` at a push.
 
 #### Scenario: A new lint finding in a Go file is worse
 
@@ -27,6 +24,12 @@ skipped with that reason. `golangci-lint`, `go-build` and `go-mod` run at a comm
 - **WHEN** `golangci-lint` is not on `PATH` in a repository whose languages hold `go`
 - **THEN** `doctor --json` SHALL exit 4, and `data.checks` SHALL hold the row
   `{"check":"golangci-lint","present":false,…}` with its install line
+
+### Requirement: Each Go checker has its point and needs a module
+
+`golangci-lint`, `go-build` and `go-mod` SHALL run at a commit and a push, `go-test` and
+`govulncheck` at a push. The Go checkers SHALL run only in a repository with a `go.mod` at its
+root; without one each is skipped with that reason.
 
 #### Scenario: Go files without a module are skipped, with the reason
 
@@ -83,13 +86,16 @@ kinds a project of it can be, the offers a person may add, the files it writes f
 kinds and offers, and the commands that finish the setup. For a new project `init` SHALL ask the
 kinds and the offers of that language's stack, with each option's reason and the recommended ones
 marked. A new project is written in exactly one stack language; Go and TypeScript are stacks.
-qsm-stack SHALL run no test, fuzz or mutation run of a project's own: an offer sets it up, and the
-project runs it.
 
 #### Scenario: A new project names one stack language
 
 - **WHEN** `init apply` gets `use` `new` and languages holding both `go` and `ts`
 - **THEN** it SHALL exit 2 and say that a new project is written in one of `go`, `ts`
+
+### Requirement: An offer sets a test tool up and qsm-stack never runs it
+
+qsm-stack SHALL run no test, fuzz or mutation run of a project's own: an offer writes its files and
+tools, `init apply` prints the command that runs it, and the project runs it.
 
 #### Scenario: Offers apply to their kinds
 
@@ -100,12 +106,9 @@ project runs it.
 
 For a new Go project `init apply` SHALL run `go mod init` with the module path, write the files of
 the chosen kinds and offers, put each chosen tool into `tools/go.mod` and never into `go.mod`, and
-finish with `go mod tidy`. The kind `cli` gets `cmd/<name>/`, the Go kit under
-`cmd/<name>/internal/kit/` (standard library only), a test that runs the built binary, and a
-`qsm.json` with `doctor` and `qsm.build`. The kind `library` gets a package at the module root and
-the `depguard` rules that limit what its files import. The created project SHALL build, its tests
-SHALL pass, and `qsm-stack check` SHALL pass on its first commit. A setup command that fails SHALL
-be reported `failed` with its stderr, and no later command SHALL run.
+finish with `go mod tidy`. The kind `cli` gets `cmd/<name>/` with the Go kit (standard library
+only) and a `qsm.json`; the kind `library` gets a package at the module root and its `depguard`
+rules. The project SHALL build, and `qsm-stack check` SHALL pass on its first commit.
 
 #### Scenario: A new Go project of both kinds passes
 
@@ -129,6 +132,16 @@ be reported `failed` with its stderr, and no later command SHALL run.
 
 - **WHEN** `init apply` sets up a Go project whose `kinds:go` answer is `library` alone
 - **THEN** no `qsm.json`, no `cmd/` and no kit SHALL be written
+
+### Requirement: A failed setup command stops the setup
+
+A setup command of `init apply` that fails SHALL be reported `failed` with its stderr, the run
+SHALL end `failed`, and no later command SHALL run.
+
+#### Scenario: No network for go get
+
+- **WHEN** `go get` cannot reach the module proxy during `init apply`
+- **THEN** its action SHALL be `failed` with the stderr of `go get`, and `go mod tidy` SHALL not run
 
 ### Requirement: Init asks for the module path and leaves an existing Go repository's files alone
 
