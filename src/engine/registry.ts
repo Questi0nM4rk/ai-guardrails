@@ -1,6 +1,7 @@
 // The check registry: one data table, language -> binary -> invocation -> parser -> install hint.
 
-import { existsSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import {
@@ -34,6 +35,13 @@ import {
   type Tally,
 } from "./findings.ts";
 import { countSuppressions, SUPPRESSION_EXTENSIONS } from "./suppressions.ts";
+import {
+  countGoBuild,
+  countGolangci,
+  countGoModDiff,
+  countGoTest,
+  countGovulncheck,
+} from "./findings.ts";
 
 /** Spawns run at once, one per core: two sides of every checker are
  * independent work. */
@@ -101,6 +109,7 @@ const LANGUAGE_NAMES = [
   "zsh",
   "fish",
   "rust",
+  "go",
 ] as const;
 
 export type Language = (typeof LANGUAGE_NAMES)[number];
@@ -119,6 +128,7 @@ export const LANGUAGE_TABLE = {
   zsh: { detects: [".zsh"] },
   fish: { configless: true, detects: [".fish"] },
   rust: { detects: [".rs"] },
+  go: { aliases: ["golang"], detects: [".go"] },
 } as const satisfies Record<Language, LanguageInfo>;
 
 export function isLanguage(name: unknown): name is Language {
@@ -326,6 +336,18 @@ export type CheckSpec = {
   /** Why this checker's results are never stored: its answer depends on
    * something no key can hold, such as rules fetched over the network. */
   notStored?: string;
+  /** How the binary names its version, where `--version` is not the way: `go version`. */
+  versionArgs?: readonly string[];
+  /** Variables the tool runs with, beside the run's own. */
+  env?: Readonly<Record<string, string>>;
+  /** Why the binary on PATH cannot serve this repository, or null when it can: such a checker is
+   * missing, as one whose binary is absent. */
+  unmet?: (root: string) => string | null;
+  /** Compared with no reference: any finding is worse, whoever brought it. */
+  absolute?: true;
+  /** Whether a run that could not be read failed for want of the network: it is then a warning,
+   * never a block. */
+  offline?: (stderr: string) => boolean;
   /** How the checker runs at pre-push and ci where that differs from pre-commit.
    * Absent: the same way at every point. */
   prePush?: PrePush;
@@ -374,6 +396,29 @@ const SHELLMETRICS_SPEC = {
 /** Dockerfile, api.Dockerfile, Dockerfile.prod: the names docker itself and
  * its tooling look for. */
 const DOCKERFILE_NAMES = /^(Dockerfile|.+\.Dockerfile|Dockerfile\..+)$/;
+
+/** What every Go checker reads besides the .go files. */
+const GO_FILES = ["go.mod", "go.sum"];
+
+const GO_INSTALL: Install = "https://go.dev/doc/install, or your package manager: go";
+
+/** No Go gate downloads or runs another toolchain than the one on PATH. */
+const GO_ENV = { GOTOOLCHAIN: "local" };
+
+/** What a Go checker shares: the module it judges whole, and the toolchain on PATH. */
+const GO_MODULE = {
+  language: "go",
+  extensions: [".go"],
+  names: /^go\.(mod|sum)$/,
+  fileSet: "given",
+  env: GO_ENV,
+  versionArgs: ["version"],
+  appliesWhen: {
+    needs: "a go.mod at the repository root",
+    probe: (root: string) => existsSync(join(root, "go.mod")),
+  },
+  unmet: goTooOld,
+} as const;
 
 const SPECS: readonly CheckSpec[] = [
   {
@@ -438,7 +483,7 @@ const SPECS: readonly CheckSpec[] = [
     },
     language: "multi",
     points: FROM_COMMIT,
-    extensions: [".ts", ".tsx", ".js", ".mjs", ".json", ".py", ".rs", ".cs", ".sh"],
+    extensions: [".ts", ".tsx", ".js", ".mjs", ".json", ".py", ".rs", ".cs", ".sh", ".go"],
     binary: "qsm-stack",
     install: "put the qsm-stack binary on PATH",
     fileSet: "given",
@@ -841,6 +886,87 @@ const SPECS: readonly CheckSpec[] = [
     count: countNonZeroExits,
   },
   {
+    name: "golangci-lint",
+    measures: {
+      counts:
+        "golangci-lint issues, one per issue, named by linter and text; the formatters the config names report each unformatted file",
+    },
+    ...GO_MODULE,
+    points: FROM_COMMIT,
+    binary: "golangci-lint",
+    install: goInstall("github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest"),
+    configFiles: [...GO_FILES, ".golangci.json"],
+    ownConfig: ".golangci.json",
+    // the stats summary would follow the JSON on stdout, and the two sides of a comparison run at
+    // once, which its lock refuses without the flag
+    args: () => [
+      "run",
+      "--allow-parallel-runners",
+      "--config",
+      ".golangci.json",
+      "--output.json.path=stdout",
+      "--show-stats=false",
+      "./...",
+    ],
+    count: (stdout, _stderr, exitCode) => countGolangci(stdout, exitCode),
+  },
+  {
+    name: "go-build",
+    measures: { counts: "compile errors, one per line the compiler prints" },
+    ...GO_MODULE,
+    env: { ...GO_ENV, CGO_ENABLED: "0" },
+    points: FROM_COMMIT,
+    binary: "go",
+    install: GO_INSTALL,
+    configFiles: GO_FILES,
+    args: () => ["build", "./..."],
+    count: (_stdout, stderr, exitCode) => countGoBuild(stderr, exitCode),
+  },
+  {
+    name: "go-mod",
+    measures: { counts: "lines go mod tidy would add to or remove from go.mod and go.sum" },
+    ...GO_MODULE,
+    points: FROM_COMMIT,
+    binary: "go",
+    install: GO_INSTALL,
+    configFiles: GO_FILES,
+    args: () => ["mod", "tidy", "-diff"],
+    count: (stdout, _stderr, exitCode) => countGoModDiff(stdout, exitCode),
+  },
+  {
+    name: "go-test",
+    measures: {
+      counts:
+        "failed tests with the race detector, one per test, and one per package whose tests did not build",
+    },
+    ...GO_MODULE,
+    points: FROM_PUSH,
+    binary: "go",
+    install: GO_INSTALL,
+    configFiles: GO_FILES,
+    args: () => ["test", "-race", "-json", "./..."],
+    count: (stdout, _stderr, exitCode) => countGoTest(stdout, exitCode),
+  },
+  {
+    name: "govulncheck",
+    measures: {
+      counts: "known vulnerabilities whose function the module calls, one per vulnerability",
+    },
+    ...GO_MODULE,
+    points: FROM_PUSH,
+    binary: "govulncheck",
+    install: goInstall("golang.org/x/vuln/cmd/govulncheck@latest"),
+    versionArgs: ["-version"],
+    configFiles: GO_FILES,
+    guardsSafety: true,
+    absolute: true,
+    notStored: "it reads the vulnerability database over the network",
+    offline: (stderr) =>
+      /creating client|dial tcp|no such host|network is unreachable/.test(stderr),
+    args: () => ["-json", "./..."],
+    count: (stdout, _stderr, exitCode) => countGovulncheck(stdout, exitCode),
+  },
+  {
     name: "clippy",
     measures: {
       counts:
@@ -1062,3 +1188,43 @@ function semgrepRules(
 }
 
 export const REGISTRY: readonly CheckSpec[] = SPECS;
+
+/** The version of the go on PATH, asked once: `[major, minor, patch]`, or null without one. */
+let goOnPath: readonly number[] | null | undefined;
+
+function localGo(): readonly number[] | null {
+  if (goOnPath === undefined) {
+    const said = spawnSync("go", ["env", "GOVERSION"], {
+      encoding: "utf8",
+      env: { ...process.env, ...GO_ENV },
+    });
+    goOnPath = versionOf(said.status === 0 ? said.stdout : "");
+  }
+  return goOnPath;
+}
+
+function versionOf(text: string): readonly number[] | null {
+  const m = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(text);
+  return m === null ? null : [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)];
+}
+
+/** Why the go on PATH cannot build this module: go.mod asks for a newer one. */
+function goTooOld(root: string): string | null {
+  let mod: string;
+  try {
+    mod = readFileSync(join(root, "go.mod"), "utf8");
+  } catch {
+    return null;
+  }
+  const line = /^go\s+(\S+)\s*$/m.exec(mod);
+  const wanted = line === null ? null : versionOf(line[1] ?? "");
+  const local = localGo();
+  if (wanted === null || local === null) {
+    return null;
+  }
+  const order = wanted.findIndex((part, at) => part !== local[at]);
+  const newer = order !== -1 && (wanted[order] ?? 0) > (local[order] ?? 0);
+  return newer
+    ? `go.mod asks for go ${wanted.join(".")}, and the go on PATH is ${local.join(".")}; install go ${wanted.join(".")}`
+    : null;
+}

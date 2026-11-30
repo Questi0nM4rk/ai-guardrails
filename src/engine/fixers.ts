@@ -41,6 +41,8 @@ const FIXERS: readonly Fixer[] = [
   tool("zsh", /\.zsh$/, ["shfmt", "-ln=zsh", ...SHFMT_STYLE, "-w"]),
   tool("fish", /\.fish$/, ["fish_indent", "-w"]),
   tool("rust", /\.rs$/, ["rustfmt", "--edition", String(RUSTFMT.edition)]),
+  // the formatters the project's .golangci.json names, gofumpt or gofmt, and goimports
+  tool("go", /\.go$/, ["golangci-lint", "fmt"]),
 ];
 
 /** Runs every fixer over the files it covers, for the languages the repository gates, each within

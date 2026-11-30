@@ -677,3 +677,103 @@ export function countMarkdownlint(stdout: string, stderr: string, _exitCode: num
     .filter((finding): finding is Finding => finding !== null);
   return tallyOf(findings, Number(match[1]));
 }
+
+/** `golangci-lint run --output.json.path=stdout`: `{ Issues: [{ FromLinter, Text, Pos: { Filename,
+ * Line, Column } }] }`. It exits 1 when it found issues; any other failure prints no report. */
+export function countGolangci(stdout: string, exitCode: number): Tally | null {
+  const issues = recordsOf(jsonObject(stdout)?.Issues);
+  if (issues === null || ![0, 1].includes(exitCode)) {
+    return null;
+  }
+  return tallyOf(
+    issues.map((issue) => {
+      const pos = recordOf(issue.Pos);
+      return at(
+        `${str(issue.FromLinter)} ${str(issue.Text)}`,
+        pos?.Filename,
+        num(pos?.Line),
+        num(pos?.Column),
+      );
+    }),
+  );
+}
+
+/** `go build ./...` on stderr: one `path:line:col: message` line per compile error, under a
+ * `# package` line. A failure with no such line (no module, no network) is unreadable. */
+export function countGoBuild(stderr: string, exitCode: number): Tally | null {
+  return tallyLines(stderr, /^([^\s:#][^:]*\.go):(\d+):(\d+): (.+)$/, exitCode);
+}
+
+/** `go mod tidy -diff`: a unified diff per file it would change, exit 1; nothing and exit 0 when
+ * the module is tidy. One finding per line the diff adds or removes, named by its text. */
+export function countGoModDiff(stdout: string, exitCode: number): Tally | null {
+  if (exitCode === 0 && stdout.trim() === "") {
+    return tallyOf([]);
+  }
+  if (exitCode !== 1) {
+    return null;
+  }
+  const findings: Finding[] = [];
+  let file = "";
+  for (const line of stdout.split("\n")) {
+    const named = /^\+\+\+ tidy\/(\S+)/.exec(line);
+    if (named !== null) {
+      file = named[1] ?? "";
+    } else if (/^[+-]/.test(line) && !line.startsWith("---")) {
+      findings.push(at(line, file));
+    }
+  }
+  return findings.length === 0 ? null : tallyOf(findings);
+}
+
+/** `go test -json`: one record per line. A failed test is one finding by package and test; a
+ * package whose test binary did not build is one finding; a package that failed with neither is
+ * one finding too, so a panic outside a test is not lost. */
+export function countGoTest(stdout: string, exitCode: number): Tally | null {
+  const failed: Finding[] = [];
+  const packages = new Map<string, Rec>();
+  const withTest = new Set<string>();
+  for (const line of stdout.split("\n")) {
+    const record = line.startsWith("{") ? jsonObject(line) : null;
+    if (record === null || record.Action !== "fail") {
+      continue;
+    }
+    const pkg = str(record.Package);
+    if (typeof record.Test === "string") {
+      failed.push(at(`${pkg} ${record.Test}`, null));
+      withTest.add(pkg);
+    } else {
+      packages.set(pkg, record);
+    }
+  }
+  for (const [pkg, record] of packages) {
+    if (typeof record.FailedBuild === "string") {
+      failed.push(at(`${pkg} build failed`, null));
+    } else if (!withTest.has(pkg)) {
+      failed.push(at(`${pkg} failed outside a test`, null));
+    }
+  }
+  if (failed.length === 0 && exitCode !== 0) {
+    return null;
+  }
+  return tallyOf(failed);
+}
+
+/** `govulncheck -json`: a stream of pretty-printed JSON objects. A finding whose first trace frame
+ * names a function is a vulnerability the module calls; a module or package finding is not. It
+ * exits 0 with findings, so a non-zero exit is a run that failed. */
+export function countGovulncheck(stdout: string, exitCode: number): Tally | null {
+  if (exitCode !== 0) {
+    return null;
+  }
+  const called = new Set<string>();
+  const decoder = /^\{$[\s\S]*?^\}$/gm;
+  for (const match of stdout.matchAll(decoder)) {
+    const finding = recordOf(jsonObject(match[0])?.finding);
+    const frame = recordOf(arrayOf(finding?.trace)?.[0]);
+    if (typeof frame?.function === "string") {
+      called.add(`${str(finding?.osv)} ${str(frame.package)}.${frame.function}`);
+    }
+  }
+  return tallyOf([...called].map((identity) => at(identity, null)));
+}

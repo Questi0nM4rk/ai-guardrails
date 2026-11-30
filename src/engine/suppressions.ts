@@ -32,6 +32,7 @@ const RULES: Readonly<Record<string, LanguageRules>> = {
   rust: { comment: "slash", line: [/#!?\[allow\(/] },
   csharp: { comment: "slash", line: [/#pragma warning disable/, /\[SuppressMessage/] },
   shell: { comment: "hash", line: [/#\s*shellcheck\s+disable/] },
+  go: { comment: "slash", line: [/\/\/\s*#nosec/] },
 };
 
 const LANGUAGE_OF: Readonly<Record<string, string>> = {
@@ -50,6 +51,7 @@ const LANGUAGE_OF: Readonly<Record<string, string>> = {
   ".sh": "shell",
   ".bash": "shell",
   ".zsh": "shell",
+  ".go": "go",
 };
 
 /** The file types the scanner reads; the registry selects the checker by them. */

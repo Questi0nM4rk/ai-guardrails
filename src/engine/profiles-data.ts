@@ -30,6 +30,13 @@ export const PROFILE_DATA: Readonly<
           "<Project>\n  <!--\n    qsm-stack profile: general. Seeded by `qsm-stack init`; the repo owns\n    this file.\n\n    AnalysisMode Default runs the SDK's recommended CA set (verified against\n    dotnet 10.0.111). EnforceCodeStyleInBuild turns on the IDE-prefixed style\n    rules, but their severity comes from .editorconfig, not from here: without\n    the severity line in .editorconfig, IDE rules build clean even with this\n    flag on.\n\n    Every analyzer finding gates, and none of them is a warning nobody acts on.\n    The gate builds with -p:TreatWarningsAsErrors=false on the command line,\n    which beats anything this file says, and counts what the build reports on\n    both sides of a commit and a push: one more finding than the reference\n    commit blocks. The override is what makes them countable — under\n    TreatWarningsAsErrors the build stops at the first one and reports a failed\n    build instead of a list, which the gate can only read as a broken run.\n    Verified on dotnet 10.0.111: the same file builds to errors with\n    TreatWarningsAsErrors set in the project and to CS8603, CA1050 and CA1822\n    with the gate's override in place.\n\n    A rule worth suppressing at a call site was the wrong rule to enable: turn\n    it off in .editorconfig with the reason, never a #pragma in the code.\n  -->\n  <PropertyGroup>\n    <Nullable>enable</Nullable>\n    <AnalysisLevel>latest</AnalysisLevel>\n    <AnalysisMode>Default</AnalysisMode>\n    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>\n  </PropertyGroup>\n</Project>\n",
       },
     ],
+    go: [
+      {
+        file: ".golangci.json",
+        content:
+          '{\n  "version": "2",\n  "linters": {\n    "default": "standard",\n    "enable": [\n      "copyloopvar",\n      "errorlint",\n      "exhaustive",\n      "gosec",\n      "misspell",\n      "nilerr",\n      "nolintlint",\n      "unconvert"\n    ],\n    "settings": {\n      "nolintlint": { "require-explanation": true, "require-specific": true }\n    }\n  },\n  "formatters": {\n    "enable": ["gofmt", "goimports"]\n  }\n}\n',
+      },
+    ],
     multi: [
       {
         file: ".editorconfig",
@@ -143,6 +150,13 @@ export const PROFILE_DATA: Readonly<
         file: "Directory.Build.props",
         content:
           "<Project>\n  <!--\n    qsm-stack profile: strict. Seeded by `qsm-stack init`; the repo owns\n    this file.\n\n    AnalysisMode All runs every candidate CA rule rather than the SDK's\n    recommended subset, which is the whole difference from general: verified\n    against dotnet 10.0.111, CA1822 fires under All and stays quiet under\n    Default on identical code. EnforceCodeStyleInBuild turns on the\n    IDE-prefixed style rules, and their severity comes from .editorconfig.\n\n    Every analyzer finding gates, and none of them is a warning nobody acts on.\n    The gate builds with -p:TreatWarningsAsErrors=false on the command line,\n    which beats anything this file says, and counts what the build reports on\n    both sides of a commit and a push: one more finding than the reference\n    commit blocks. The override is what makes them countable — under\n    TreatWarningsAsErrors the build stops at the first one and reports a failed\n    build instead of a list, which the gate can only read as a broken run.\n    Verified on dotnet 10.0.111: the same file builds to errors with\n    TreatWarningsAsErrors set in the project and to CS8603, CA1050 and CA1822\n    with the gate's override in place.\n\n    A rule worth suppressing at a call site was the wrong rule to enable: turn\n    it off in .editorconfig with the reason, never a #pragma in the code.\n  -->\n  <PropertyGroup>\n    <Nullable>enable</Nullable>\n    <AnalysisLevel>latest</AnalysisLevel>\n    <AnalysisMode>All</AnalysisMode>\n    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>\n  </PropertyGroup>\n</Project>\n",
+      },
+    ],
+    go: [
+      {
+        file: ".golangci.json",
+        content:
+          '{\n  "version": "2",\n  "linters": {\n    "default": "standard",\n    "enable": [\n      "copyloopvar",\n      "durationcheck",\n      "errname",\n      "errorlint",\n      "exhaustive",\n      "forbidigo",\n      "forcetypeassert",\n      "gochecknoinits",\n      "gocritic",\n      "gosec",\n      "misspell",\n      "musttag",\n      "nilerr",\n      "nilnil",\n      "nolintlint",\n      "predeclared",\n      "revive",\n      "unconvert",\n      "unparam",\n      "wastedassign"\n    ],\n    "settings": {\n      "errcheck": { "check-type-assertions": true, "check-blank": true },\n      "govet": { "enable-all": true, "disable": ["fieldalignment"] },\n      "nolintlint": { "require-explanation": true, "require-specific": true },\n      "staticcheck": { "checks": ["all"] }\n    }\n  },\n  "formatters": {\n    "enable": ["gofumpt", "goimports"]\n  }\n}\n',
       },
     ],
     multi: [

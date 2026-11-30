@@ -4,31 +4,31 @@ Each line ends in working code and names its proof. Order is dependency order.
 
 ## 1. The build in the manifest
 
-- [ ] 1.1 `qsm.build` (`run`, `out`) in `lib/qsm-manifest.ts`, refused when absent; the probe
+- [x] 1.1 `qsm.build` (`run`, `out`) in `lib/qsm-manifest.ts`, refused when absent; the probe
       builds by it and reads no `package.json`; this repository's `qsm.json` and the TypeScript
       template declare it. Proof: `bun test src/engine/probe.test.ts`; `qsm-stack check` here.
 
 ## 2. One guard for every project
 
-- [ ] 2.1 `init` writes no `guard/rules.ts` and no `build:guard`; registrations name
+- [x] 2.1 `init` writes no `guard/rules.ts` and no `build:guard`; registrations name
       `qsm-stack-guard`; the guard is built `strict-deny` only. Proof: the init tests; a guard case
       for the Go commands.
 
 ## 3. The stack table
 
-- [ ] 3.1 `src/init/stacks.ts` with the `Stack` shape, the TypeScript entry from `project.ts` (kind
+- [x] 3.1 `src/init/stacks.ts` with the `Stack` shape, the TypeScript entry from `project.ts` (kind
       `cli`, no offers), the questions `kinds:<lang>`, `offers:<lang>`, the kind `text` and
       `module:go`, the `run` action. Proof: the init tests, unchanged for TypeScript.
 
 ## 4. The Go checkers
 
-- [ ] 4.1 Language `go`, `go-build`, `go-test`, `go-mod`, `golangci-lint` with parsers on output
+- [x] 4.1 Language `go`, `go-build`, `go-test`, `go-mod`, `golangci-lint` with parsers on output
       recorded from the real tools, `GOTOOLCHAIN=local`, the version answer as `missing`,
       `golangci-lint fmt` as the fixer. Proof: parser tests on the recordings; `check` on a temp
       module with a new lint finding ends `worse`.
 - [ ] 4.2 `govulncheck`, absolute at a push, offline a warning. Proof: a test of the comparison
       with a recorded finding.
-- [ ] 4.3 The Go profile `profiles/{general,strict}/go/.golangci.json`. Proof:
+- [x] 4.3 The Go profile `profiles/{general,strict}/go/.golangci.json`. Proof:
       `golangci-lint config verify` on both.
 
 ## 5. The Go kit

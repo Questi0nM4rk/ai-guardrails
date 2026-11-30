@@ -211,7 +211,10 @@ async function readOne(run: OneRun): Promise<Score> {
   const { spec, root, args, timeoutMs, readReport } = run;
   const { binary } = spec;
   const where = run.where ?? "";
-  const result = await spawnAsync(root, resolveBinary(root, binary), args, timeoutMs, scratchEnv());
+  const result = await spawnAsync(root, resolveBinary(root, binary), args, timeoutMs, {
+    ...scratchEnv(),
+    ...spec.env,
+  });
   const exitCode = spawnStatus(result, binary);
   if (typeof exitCode !== "number") {
     return { ...exitCode, reason: `${where}${exitCode.reason}` };
@@ -219,6 +222,9 @@ async function readOne(run: OneRun): Promise<Score> {
   const stdout = readReport ? readReport() : (result.stdout ?? "");
   const stderr = result.stderr ?? "";
   const value = spec.count(stdout, stderr, exitCode);
+  if (value === null && spec.offline?.(stderr) === true) {
+    return { kind: "offline", reason: `${where}${failureCause(spec, stdout, stderr, exitCode)}` };
+  }
   if (value === null) {
     const cause = failureCause(spec, stdout, stderr, exitCode);
     return { kind: "failed-run", reason: `${where}${repoRelative(cause, root)}` };
@@ -521,7 +527,7 @@ type CheckerResult = {
   output?: string;
   lines?: string[];
   tally?: Tally;
-} & ({ kind: "measured"; pass: boolean } | { kind: "not-measured" });
+} & ({ kind: "measured"; pass: boolean } | { kind: "not-measured" | "offline" });
 
 /** The lines a verdict carries under its summary: the checker's own parsed
  * findings when it gave us any, else the raw output reduced to the lines
@@ -567,6 +573,9 @@ const failedCause = (one: Score): string | undefined =>
 /** A side that could not be scored: past the time limit, or a run whose
  * output could not be read, is not measured; any other reason fails. */
 function unscored(name: string, current: Score, previous: Score, timeoutMs: number): CheckerResult {
+  if ("kind" in current && current.kind === "offline") {
+    return { kind: "offline", summary: `${name}: not measured, no network: ${current.reason}` };
+  }
   if ([current, previous].some((one) => "kind" in one && one.kind === "timed-out")) {
     const summary = `${name}: not measured: timed out after ${(timeoutMs / 1000).toFixed(1)}s; retry`;
     return { kind: "not-measured", summary };
@@ -594,7 +603,7 @@ async function evalChecker({
   renames,
 }: Evaluation): Promise<CheckerResult> {
   const previousPromise: Promise<Score> =
-    before === null
+    before === null || spec.absolute === true
       ? Promise.resolve({ tally: EMPTY_TALLY, output: "" })
       : score(spec, before, timeoutMs);
   const [current, previous] = await Promise.all([score(spec, after, timeoutMs), previousPromise]);
@@ -740,8 +749,12 @@ interface Probe {
   version: string | null;
 }
 
-async function probeBinary(binary: string, timeoutMs: number): Promise<Probe> {
-  const r = await spawnAsync(tmpdir(), binary, ["--version"], timeoutMs);
+async function probeBinary(
+  binary: string,
+  versionArgs: readonly string[],
+  timeoutMs: number,
+): Promise<Probe> {
+  const r = await spawnAsync(tmpdir(), binary, [...versionArgs], timeoutMs);
   const said = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
   const present = !r.error;
   return {
@@ -758,11 +771,14 @@ async function probeAll(
   root: string,
   timeoutMs: number,
 ): Promise<ReadonlyMap<string, Probe>> {
-  const binaries = [...new Set(selected.map((spec) => spec.binary))];
+  // one probe per binary, asked for its version the way its checkers name
+  const binaries = new Map(
+    selected.map((spec) => [spec.binary, spec.versionArgs ?? ["--version"]]),
+  );
   const probes = await Promise.all(
-    binaries.map(async (binary): Promise<[string, Probe]> => [
+    [...binaries].map(async ([binary, versionArgs]): Promise<[string, Probe]> => [
       binary,
-      await probeBinary(resolveBinary(root, binary), timeoutMs),
+      await probeBinary(resolveBinary(root, binary), versionArgs, timeoutMs),
     ]),
   );
   return new Map(probes);
@@ -818,6 +834,10 @@ function missingPrerequisiteVerdicts(
   root: string,
   probes: ReadonlyMap<string, Probe>,
 ): Verdict[] {
+  const unmetVerdicts: Verdict[] = selected.flatMap((spec): Verdict[] => {
+    const why = probes.get(spec.binary)?.present === true ? (spec.unmet?.(root) ?? null) : null;
+    return why === null ? [] : [{ check: spec.name, kind: "missing-binary", summary: why }];
+  });
   const missingBinaryVerdicts: Verdict[] = selected
     .filter((spec) => probes.get(spec.binary)?.present !== true)
     .map((spec): Verdict => {
@@ -839,7 +859,7 @@ function missingPrerequisiteVerdicts(
       };
     });
 
-  return [...missingBinaryVerdicts, ...missingConfigVerdicts(selected, root)];
+  return [...missingBinaryVerdicts, ...unmetVerdicts, ...missingConfigVerdicts(selected, root)];
 }
 
 /** Whether a checker has the config it reads: neither its language's nor its own file is named
@@ -1062,10 +1082,15 @@ async function verdictFor(
   if (scoredASide(context.uses.get(spec.name))) {
     context.timed.push({ checker: spec.name, ms: performance.now() - started });
   }
+  // a run without the network is a warning: it blocks nothing, and its summary says why
   const verdict: Verdict =
-    result.kind === "not-measured"
-      ? { check: spec.name, kind: "not-measured", summary: result.summary }
-      : { check: spec.name, kind: "measured", pass: result.pass, summary: result.summary };
+    result.kind === "measured"
+      ? { check: spec.name, kind: "measured", pass: result.pass, summary: result.summary }
+      : {
+          check: spec.name,
+          kind: result.kind === "offline" ? "skipped" : "not-measured",
+          summary: result.summary,
+        };
   const lines = verdictLines(result, context.changed, context.all);
   if (lines !== undefined) {
     verdict.lines = lines;
