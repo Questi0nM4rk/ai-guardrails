@@ -4,34 +4,109 @@
 
 | Piece | Place | Note |
 | --- | --- | --- |
-| Language `go` and its checkers | `src/engine/registry.ts` | five entries, beside the TypeScript ones |
-| Parsers of their output | `src/engine/findings.ts` | `golangci-lint` JSON, `govulncheck` JSON, `go build` and `go test -json` lines |
-| Fixer | `src/engine/fixers.ts` | `gofmt -w` on staged `.go` files |
-| Go profile | `profiles/<profile>/go/` | `.golangci.yml`; embedded by the build like the others |
-| Go kit | `kit/go/` | Go source files, embedded into the binary, written into a project by `init` |
-| New Go project | `src/init/project-go.ts` | `go.mod`, `cmd/<name>/main.go`, `qsm.json`, a test |
-| Building a tool for the probe | `src/engine/probe.ts` | the build command and the binary path come from `qsm.json`, not from `package.json` |
+| The stack table | `src/init/stacks.ts` | one entry per language `init` can create a project in |
+| Go's entry | `src/init/stack-go.ts` | kinds, offers, files, setup commands |
+| TypeScript's entry | `src/init/project.ts` | today's files, as a stack with the kind `cli` |
+| Language `go` and its checkers | `src/engine/registry.ts` | beside the others |
+| Parsers | `src/engine/findings.ts` | `golangci-lint` JSON, `go build` lines, `go test -json`, `go mod tidy -diff`, `govulncheck -json` |
+| Go profile | `profiles/<profile>/go/.golangci.json` | embedded by the build like the others |
+| Go kit | `kit/go/` | Go source, embedded by a generator, written under `cmd/<name>/internal/kit/` |
+| Building a tool for the probe | `src/engine/probe.ts` | by `qsm.build` in `qsm.json` |
+
+## A stack is one table entry
+
+```ts
+interface Stack {
+  readonly language: Language;
+  readonly kinds: readonly Choice[];      // what the project builds
+  readonly offers: readonly Offer[];      // what the person may add
+  readonly files: (project: Project) => WantedFile[];
+  readonly setup: (project: Project) => Command[];  // after the files, a new project only
+}
+interface Offer extends Choice {
+  readonly kinds: readonly string[];      // the kinds it applies to
+  readonly recommended: boolean;
+}
+interface Project {                       // what the answers say about the new project
+  readonly name: string; readonly module: string;
+  readonly kinds: readonly string[]; readonly offers: readonly string[];
+}
+```
+
+`files` reads the chosen kinds and offers and returns every file; `setup` returns the commands that
+finish the project (a module file, dependencies, tools). A new language is one entry. A new kind
+or offer is a few lines in its stack and touches nothing else. `init` asks `kinds:<lang>` and
+`offers:<lang>` only for a new project, and only for the one language it creates the project in.
+
+The plan gains one action kind, `run`: a command with its directory, run after the files, in
+order. A failed command stops the rest and is reported with its stderr.
+
+## The Go project
+
+| Path | Kind | Holds |
+| --- | --- | --- |
+| `go.mod` | all | written by `go mod init <module>`, so the Go line is the local toolchain's |
+| `tools/go.mod` | all | the tools, by `go get -tool -modfile=tools/go.mod`; run as `go tool -modfile=tools/go.mod <tool>` |
+| `*.go` at the root | library | the package, named after the last word of the module path |
+| `internal/` | library | left to the project |
+| `cmd/<name>/main.go` | cli | the binary |
+| `cmd/<name>/main_test.go` | cli | builds the binary and runs it, as a shell meets it |
+| `cmd/<name>/internal/kit/` | cli | the kit; Go's `internal` rule keeps the library from importing it |
+| `qsm.json` | cli | the binary, `doctor`, `qsm.build` |
+| `.golangci.json` | all | the profile's, and the `depguard` rules of the kind `library` |
+| `.gitignore`, `.gitattributes` | all | `dist/`, `go.work`, `go.work.sum`; `testdata/** -text` |
+| `README.md` | all | one line per chosen offer under `## Develop`: the command that runs it |
+
+The tools live in `tools/go.mod` and never in the main `go.mod`, so nothing of them lands in the
+`go.sum` of a module that imports the library. Measured: `go get -tool -modfile=tools/go.mod` and
+`go tool -modfile=tools/go.mod benchstat` work on Go 1.27.4 and leave `go.mod` untouched.
+
+A choice made at `init` is changed later by hand, as any Go project is changed: `go get` a module,
+add its line to the `depguard` rule. `init` is not run again for it.
+
+## Go offers
+
+| Offer | Kinds | Sets up | Recommended |
+| --- | --- | --- | --- |
+| `fuzz` | all | a native fuzz target over the library's function, or over the kit's argument parser | yes |
+| `go-cmp` | all | `github.com/google/go-cmp`, a test that diffs two values | yes |
+| `testify` | all | `github.com/stretchr/testify`, a test with `require` | no |
+| `rapid` | all | `pgregory.net/rapid`, a property test | no |
+| `bench` | all | a benchmark and the tool `benchstat` | no |
+| `gremlins` | all | the tool `gremlins` (mutation testing; v0.5.1, from 2024) | no |
+| `apidiff` | library | the tool `apidiff`, and the command that compares with the last tag | yes |
+| `pure` | library | `depguard` denies `os`, `os/exec`, `net`, `syscall`, `unsafe`, `plugin`, `math/rand` in the library's non-test files | no |
+| `goreleaser` | cli | `.goreleaser.yaml` for one static binary; the version comes from `debug.ReadBuildInfo`, never from `-ldflags` | no |
+
+Each module offer writes one file that uses its module, because `go mod tidy` removes a module
+nothing imports.
+
+## The depguard rules of a library
+
+Three scopes, measured with `golangci-lint` 2.15.0: the library's non-test files may import the
+standard library, the module itself and the chosen non-test modules (none of the offers); its test
+files add the chosen test modules; `cmd/` has no rule. `pure` adds the deny list to the first scope.
 
 ## The checkers
 
 | Checker | Runs | Counts | Point |
 | --- | --- | --- | --- |
-| `gofmt` | `gofmt -l <files>` | files whose format differs, one per file | every point |
-| `golangci-lint` | `golangci-lint run --output.json.path=stdout` | issues, by linter and file | commit, push |
-| `go-build` | `go build ./...` | compile errors, by file | commit, push |
-| `go-test` | `go test -json ./...` | failed tests, by package and test | push |
-| `govulncheck` | `govulncheck -json ./...` | vulnerabilities whose code is called | push |
+| `golangci-lint` | `golangci-lint run --output.json.path=stdout ./...` | issues, by linter, file and text | commit, push |
+| `go-build` | `go build ./...` with `CGO_ENABLED=0` | compile errors, by file | commit, push |
+| `go-test` | `go test -race -json ./...` | failed tests, by package and test | push |
+| `go-mod` | `go mod tidy -diff` | each line the diff adds or removes | commit, push |
+| `govulncheck` | `govulncheck -json ./...` | vulnerabilities whose code is called | push, absolute |
 
-`golangci-lint` already runs `go vet` and `staticcheck`, so neither is a checker of its own. Fuzz
-targets run as ordinary tests over their seed corpus; qsm-stack fuzzes nothing for a time budget.
-`govulncheck` needs the network, so its result is not stored.
+Every one runs with `GOTOOLCHAIN=local`; the answer `go.mod requires go >= X` is `missing` with X.
+The formatters (`gofmt` or `gofumpt`, and `goimports`) run inside `golangci-lint`, and
+`golangci-lint fmt` on the staged `.go` files is the safe fix before a commit. Fuzz targets run as
+plain tests over their seed corpus. `govulncheck` is compared with nothing: any called
+vulnerability is worse. When it cannot reach its database its result is a warning, never a block.
 
 ## The build of a tool is named in `qsm.json`
 
-Today the probe reads `package.json` for the build script and the binary. A Go tool has none. The
-manifest gains `qsm.build`: the command that builds the binary, and the path it writes. The
-TypeScript project template declares it too, so the probe has one path for every language and
-`package.json` is no longer read.
+The probe reads `qsm.build`: the command that builds the binary, and the path it writes. The
+TypeScript template declares it too, so the probe has one path and reads no `package.json`.
 
 ```json
 { "qsm": { "bin": { "tool": "cmd/tool" }, "build": { "run": "go build -o dist/tool ./cmd/tool", "out": "dist/tool" } } }
@@ -39,90 +114,41 @@ TypeScript project template declares it too, so the probe has one path for every
 
 ## The Go kit
 
-One package per job, the same split as `lib/`: `outcome` (the six codes, the envelope, text and
-JSON rendering), `qsmerr` (an error with a code and a next step), `cli` (the argument parser driven
-by `qsm.json`, `Run`), `manifest`, `paths` (XDG), `reap` (owner mark, cleanup), `tui`. A project
-gets them under `internal/kit/`, owns them, and may change them; the contract checker judges the
-binary, never the files.
-
-Result and report lines are written before the process exits: `Run` returns the exit code after
-every write has returned, and `main` calls `os.Exit` with it. Go's `os.Stdout.Write` is a blocking
-call, so the defect class that hit the TypeScript kit does not exist here; one pipe test proves it.
+Standard library only, one package `kit`: the six outcomes and the envelope, an error with a code
+and a next step, and `Run`, which parses the arguments by the verbs the binary declares and writes
+one result. The verbs are declared in Go beside `qsm.json`; the contract checker probes the built
+binary against `qsm.json`, so a drift between the two is a finding. `Run` returns the exit code
+after every write returned; Go's writes to stdout block, so the dropped-line defect of the Bun kit
+cannot happen.
 
 ## The guard
 
-`dist/qsm-stack-guard` is built once, from `guard/rules.ts`, and installed beside `qsm-stack`. A
-project of any language registers that binary in its harness. `init` writes no rule file into a
-project any more: the TypeScript project loses its own `guard/rules.ts` and `build:guard` script,
-because the rules were the same in every project. A language's own rules come later, through
-hook-kit.
+`dist/qsm-stack-guard` is built once from `guard/rules.ts` with `strict-deny` and installed beside
+`qsm-stack`. `init` writes no rule file and no guard build into a project; a harness registration
+names `qsm-stack-guard`. Its rules deny only the bypasses of the gates (`--no-verify`,
+`core.hooksPath`, `QSM_STACK_ALLOW`) and a command it cannot read; `go test`, `go build`,
+`go tool`, `golangci-lint` and the like pass.
 
 ## What is asked
 
-`init` gains one question kind, `text`, for the Go module path (recommended: the directory's name).
-`languages` gains `go`. Everything else is the questions `init` already asks.
+For a new project: the language it is written in (exactly one stack language among the chosen
+ones), `module:go` (kind `text`, the directory's name recommended), `kinds:go` and `offers:go`
+(kind `many`). An existing repository gets the profile's configs and the gate selection; `init`
+reads its `go.mod` and writes no Go file.
 
 ## Failure behaviour
 
-- `go`, `golangci-lint` or `govulncheck` absent: `check` ends `missing`, `doctor` names the install
-  line.
-- A Go repository without `go.mod` at its root: the Go checkers are skipped with that reason, as a
-  checker with an unmet condition is today.
-- A build that fails in the probe: the probe fails (`failed`), the checker is not measured, and
-  `check` ends `blocked`.
+- `go`, `golangci-lint` or `govulncheck` absent: `check` ends `missing`, `doctor` names the
+  install line.
+- No `go.mod` at the root: each Go checker is skipped with that reason.
+- A setup command fails (no network for `go get`): `init apply` reports that action `failed` with
+  its stderr and runs no later command.
+- The probe's build fails: the probe fails, and `check` ends `blocked`.
 
 ## The proof
 
-`scripts/prove.ts` gains a Go run beside the TypeScript one: `init` creates a Go CLI, it builds,
-its binary answers the contract probes, `check` passes, a worse change is `worse`, `doctor` names a
-missing checker. A second run copies shell-ast's `processor/` package into a temp directory,
-converts it with `init` as an existing project, and runs `check` on it.
-
-## Revision after the first user's feedback
-
-shell-ast read the plan as its first user. What changed, and why:
-
-| Change | Why |
-| --- | --- |
-| A project has kinds (`cli`, `library` for Go) | shell-ast is a package first; every contract judged a binary and nothing guarded an exported API |
-| The kit is standard library only, under `cmd/<name>/internal/kit/` | anything else lands in the `go.sum` of every consumer of the library |
-| `go-api` and `go-imports` checkers for a library | an exported name or an import must not change unseen |
-| `GOTOOLCHAIN=local` for every Go gate | `doctor` starts no process, so a version mismatch must surface as `missing` at the first gate, never as a download |
-| `go-mod` (`go mod tidy -diff`, `go mod verify`), `-race`, `CGO_ENABLED=0` | the commonest broken Go commit, concurrent callers, one static file |
-| `govulncheck` is absolute and runs at a push only | compared against a reference it could never fail; offline it is a warning |
-| A verb may declare `stdin: true` and is fuzzed there | a parser's input is stdin, and fuzzing flags proves nothing about it |
-| `init` reads `go.mod` and writes no Go file | recorded test bytes and the module files are the project's |
-| `qsm.guard` is optional | a tool that restricts no command has no rule file |
-
-Not taken: a stable error code in the shared envelope. The owner decided each tool manages its own
-errors; a tool that needs a machine code puts it in its own `data`.
-
-## Kinds, kept simple
-
-One table per language, one entry per kind. An entry is data and three functions, nothing else:
-
-```ts
-interface Kind {
-  readonly id: string;            // "cli", "library"
-  readonly label: string;
-  readonly reason: string;        // shown under the option
-  readonly files: (project: Project) => WantedFile[];
-  readonly gates: readonly string[];   // checker names this kind adds
-}
-```
-
-`init` asks `kinds` (many) with the entries of the chosen language as options, writes the union of
-their files, and records the kinds in the gate selection. A checker that belongs to a kind is
-selected only where that kind is recorded. A new kind (a service, an SDK, a DLL) is one new entry
-and touches nothing else. TypeScript gets the same table with the one kind it has today, `cli`.
-
-## Kinds have a scope inside one module
-
-A Go module that is a library with one small command is the commonest shape, so both kinds live in
-one project and each judges its own part. The library is every package outside `cmd/`; a binary is
-one directory under `cmd/`. `go-api` and `go-imports` read only the library's packages. `go-imports`
-judges the direct imports of the library's own files, test files included, against the standard
-library and the allowed modules of the gate selection; a module is allowed whole. What an allowed
-module needs itself is not a finding. The kit under `cmd/<name>/internal/kit/` is outside the
-library, so it may import what the library may not, and Go's `internal` rule already keeps the
-library from importing it.
+`scripts/prove.ts` gains a Go run: `init` creates a Go project of both kinds with the recommended
+offers, it builds, its binary answers the contract probes, `check` passes, a new lint finding is
+`worse`, a library importing `os` under `pure` is `worse`, `doctor` names a missing checker. A
+second run copies shell-ast's `processor/` into a temp directory, sets it up as an existing
+project, and runs `check` on it.

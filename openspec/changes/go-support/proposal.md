@@ -4,62 +4,72 @@
 
 shell-ast is being rewritten in Go, and it is the first Go project of this ecosystem. qsm-stack is
 proven on TypeScript and Bun repositories only, so the rewrite cannot start under the stack. The
-owner decided that Go becomes the first full end-to-end of qsm-stack: a new Go tool is created,
-checked and guarded by it, and what that teaches is carried back to TypeScript afterwards.
+owner decided that Go becomes the first full end-to-end of qsm-stack: a new Go project is created,
+set up and checked by it, and what that teaches is carried to TypeScript afterwards.
+
+The owner also said what qsm-stack is: it sets up the stack of one project. It offers the kinds of
+thing a project builds, the libraries, the test libraries, the tools and the layout; the person or
+the agent picks; `init` sets it all up. qsm-stack implements no test of its own for a project:
+fuzzing, mutation testing and API comparison are offered and set up, and the project runs them.
+After `init` the project barely needs qsm-stack; the git hooks may keep calling `qsm-stack check`.
 
 ## What changes
 
-- The registry gains the language `go` with its checkers: `gofmt`, `golangci-lint`, `govulncheck`,
-  `go build`, `go test`.
-- `init` offers Go: it detects `.go` files, writes a Go profile, and creates a new Go CLI project
-  that keeps the contracts, with a Go kit the project owns.
-- The contract checker builds a Go tool by `go build` and probes its binary as it probes a
-  TypeScript one.
-- The one guard binary qsm-stack builds is the guard of every project, whatever its language.
+- A language that `init` can create a project in is one entry of one table, a stack: its kinds,
+  its offers, its files and the commands that finish the setup. Go is the first full entry;
+  TypeScript is moved into the same shape with the one kind it has.
+- The registry gains the language `go`: `golangci-lint` (lint and format), `go-build`, `go-test`,
+  `go-mod`, and `govulncheck` at a push.
+- `init` creates a new Go project: `go mod init`, the kinds `cli` and `library`, the offers the
+  person picks, a Go kit for the binary, and the tools in their own `tools/go.mod`.
+- The manifest names how the tool is built (`qsm.build`), so the contract checker probes a Go
+  binary as it probes a TypeScript one.
+- One prebuilt guard serves every project; `init` writes no rule file into a project.
 - The proof runs the whole flow on a new Go project and on a copy of a real Go package.
 
 ## What does not change
 
-- qsm-stack itself stays TypeScript on Bun.
-- No rule about `go run`, `go install`, `go get` or `go generate`: qsm-stack manages a code stack,
-  it is not a list of permitted commands.
-- No gate for a WASM build or for generated types: shell-ast ships as a Go module and a CLI binary
-  only, with no npm package.
-- hook-kit is not touched. Whether it moves to Go is decided after shell-ast.
+- qsm-stack itself stays TypeScript on Bun. Whether it moves to Go is decided after this change,
+  with the numbers it gives.
+- No rule about `go run`, `go install`, `go get` or `go generate`.
+- No WASM build, no npm package for shell-ast.
+- hook-kit is not touched.
+- The contract checker keeps probing a binary from outside (contracts 1 to 7 and 9), as it does
+  today. It is a check of the contracts, not a test of the project.
 
 ## Decisions taken with the owner
 
 | Decision | Taken |
 | --- | --- |
-| Lint tool | `golangci-lint`: one binary, JSON with a path and a rule per finding, which the comparison needs |
-| Scope | full: `init` creates a new Go CLI, with the kit in Go |
-| Guard in a Go project | qsm-stack's one prebuilt guard, the same for every project; a language adds rules later through hook-kit |
-| TUI in the Go kit | included; the library is chosen from documentation and proven by a build, and may be changed |
+| What qsm-stack is | sets up one project's stack from offers; runs no test of its own for it |
+| Lint tool | `golangci-lint` v2, which also judges the format (`gofumpt` or `gofmt`, and `goimports`) |
+| Scope | full: `init` creates a new Go project with a Go kit for its binary |
+| Guard | one prebuilt guard, `strict-deny`, the same for every project |
+| Go TUI | not in the kit; nothing calls it yet |
 | shell-ast delivery | Go module and CLI binary, no npm |
-| Project kinds | `init` asks what the project builds; Go has `cli` and `library`, and a kind is one table entry |
+| Project kinds | `cli` and `library` for Go, `cli` for TypeScript; a kind is one table entry |
 | Vulnerabilities | `govulncheck` is absolute, at a push only, a warning when offline |
 | Error codes | each tool manages its own; the shared envelope does not change |
+| Tools | installed with `go install` on this machine for the proof |
 
 ## Open, not part of this change
 
-- hook-kit in Go, and the form its rules then take.
-- Moving the other basic CLIs to Go.
-- A mixed Go and TypeScript repository needs nothing new: each language's checkers run on its own
-  files. It gets one scenario and no special code.
+- qsm-stack and hook-kit in Go.
+- A finding for a tracked `go.work` or a `replace` with a local path; `init` only ignores `go.work`.
+- Offers for TypeScript (fuzzing, mutation, property tests).
 
 ## Critiques
 
-- **Devil's advocate: the kit in Go is a second copy of every contract.** Two kits drift. Fixed:
-  the contract checker probes both from outside with the same probes, so drift in behaviour is a
-  finding; nothing compares the source of the two.
-- **Devil's advocate: `golangci-lint` is absent on this machine, and so is `govulncheck`.** A
-  missing checker fails `check`. Kept: that is the stack's rule, and `doctor` names the install
-  line. The proof installs nothing; it reports `missing` until the person installs them.
-- **Future archaeologist: why does a Go project get a guard built from TypeScript?** Answered in
-  the design: the rules protect qsm-stack's gates, not the project's code, so one binary serves
-  all; hook-kit in Go replaces it later.
-- **Scope sniper: the TUI part of the Go kit has no caller.** Waived by the owner's decision
-  ("pick something, we change it later"). It stays the last task, so the rest is usable before it.
-- **Scope sniper: `go test` with fuzzing at every commit is slow.** Fixed in the design: fuzz
-  targets run as plain tests at a commit (their seed corpus only) and are fuzzed nowhere by
-  qsm-stack; a timed fuzz run is the project's own command.
+- **Devil's advocate: an offer that writes an example file is code the person did not write.**
+  Kept: an offered module that nothing imports is removed by `go mod tidy` at once, so each module
+  offer needs one file that uses it. The file is small, is the project's from then on, and shows
+  the offer working.
+- **Devil's advocate: `gremlins` is 18 months old.** Measured: v0.5.1 builds and runs on Go 1.27.4
+  and killed 1 of 2 mutants of a test function. Offered, not recommended.
+- **Future archaeologist: why is `.golangci.json` JSON and not YAML?** Because the profile writes
+  it and the kind `library` adds its import rules to it, and JSON is the format `init` can merge.
+- **Scope sniper: a separate `gofmt` checker repeats what `golangci-lint` judges.** Fixed: there is
+  none; the formatters run inside `golangci-lint`, and its `fmt` command is the safe fix.
+- **Scope sniper: the stdin fuzz, `go-api` and `go-imports` of the first draft.** Dropped: the first
+  is a test qsm-stack would run, the second is an offer (`apidiff`), the third is the `depguard`
+  rule the kind `library` writes.
