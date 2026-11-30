@@ -278,15 +278,17 @@ builds:
  * net/url and net/netip stay allowed. */
 const IMPURE = ["os", "os/exec", "net$", "net/http", "syscall", "unsafe", "plugin", "math/rand"];
 
-/** The forbidigo findings of a pure library's own patterns, by the text golangci-lint prints. */
-const PURE_ONLY = "pattern `\\^(time|panic)";
+/** The message of a pure library's own forbidigo patterns: golangci-lint prints it in the finding,
+ * so an exclusion can lift these and nothing else. */
+const PURE_ONLY = "a pure library";
 
-/** What a pure library's code may not call: the clock, a panic, and the printing forbidigo forbids
- * by default. */
+/** What a pure library's code may not call: the clock and a panic, lifted outside its code; and
+ * the printing forbidigo forbids by default, kept everywhere, because this list replaces that
+ * default. */
 const IMPURE_CALLS = [
-  "^(fmt\\.Print(|f|ln)|print|println)$",
-  "^time\\.(Now|Since|Until)$",
-  "^panic$",
+  { pattern: "^time\\.(Now|Since|Until)$", msg: `${PURE_ONLY} reads no clock` },
+  { pattern: "^panic$", msg: `${PURE_ONLY} returns an error, it does not panic` },
+  { pattern: "^(fmt\\.Print(|f|ln)|print|println)$" },
 ];
 
 function chosen(p: GoProject): GoOffer[] {
@@ -336,7 +338,7 @@ function golangci(p: GoProject): string {
           ? {
               forbidigo: {
                 "analyze-types": true,
-                forbid: IMPURE_CALLS.map((pattern) => ({ pattern })),
+                forbid: IMPURE_CALLS,
               },
             }
           : {}),
@@ -592,7 +594,7 @@ export const GO_STACK: Stack = {
   setup,
   refuse: (project) => {
     const pkg = packageOf(project.module);
-    return GO_KEYWORDS.has(pkg)
+    return project.kinds.includes("library") && GO_KEYWORDS.has(pkg)
       ? [
           `module:go: its last word gives the package name '${pkg}', a Go keyword; choose another path`,
         ]

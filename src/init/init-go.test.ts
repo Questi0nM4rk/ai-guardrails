@@ -86,7 +86,8 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
 
   // later runs: the person's own edit of a seed file is no question, a changed answer applies,
   // and a setup cut short before its marker runs again
-  writeFileSync(join(dir, "words.go"), "package demotool\n");
+  const own = `${readFileSync(join(dir, "words.go"), "utf8")}\n// the person's own line\n`;
+  writeFileSync(join(dir, "words.go"), own);
   const hooks = join(sandboxDir("qsm-stack-init-go-answers-"), "hooks.json");
   writeFileSync(hooks, JSON.stringify({ ...ANSWERS, "git-hooks": "install" }));
   const changed = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", hooks]);
@@ -94,10 +95,29 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
   const resumed = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", hooks]);
 
   expect(changed.exit).toBe(0);
-  expect(readFileSync(join(dir, "words.go"), "utf8")).toBe("package demotool\n");
+  expect(readFileSync(join(dir, "words.go"), "utf8")).toBe(own);
   expect(resumed.exit).toBe(0);
   expect(resumed.stdout).toContain("done      run:.:go mod tidy");
   expect(resumed.stdout).not.toContain("go mod init example.com/demo-tool\n");
+
+  // an offer added later is set up: its module lands in go.mod and the tests pass with it
+  const more = join(sandboxDir("qsm-stack-init-go-answers-"), "more.json");
+  writeFileSync(
+    more,
+    JSON.stringify({
+      ...ANSWERS,
+      "git-hooks": "install",
+      "offers:go": [...ANSWERS["offers:go"], "testify"],
+      // the new offer's module joins the test imports' allow list: a merge keeps the rest
+      "file:.golangci.json": "merge",
+    }),
+  );
+  const added = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", more]);
+  const retested = sh(dir, ["go", "test", "./..."]);
+
+  expect(added.exit).toBe(0);
+  expect(readFileSync(join(dir, "go.mod"), "utf8")).toContain("github.com/stretchr/testify");
+  expect(retested.exit).toBe(0);
 }, 600_000);
 
 test("a module path whose last word is a Go keyword is refused before anything is written", () => {

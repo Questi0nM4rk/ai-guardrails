@@ -81,7 +81,7 @@ test("A check that could not run is not allowed", () => {
   expect(allowed(checksOutcome([worse], "sizes", true)).status).toBe("failed");
 });
 
-test("a push whose every ref is skipped says why, per ref, instead of a bare pass", async () => {
+test("a first push to a remote that holds nothing is scored as a new tree, never skipped", async () => {
   const root = sandboxDir("qsm-stack-skip-");
   const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
   git("init", "-q", "-b", "main");
@@ -104,10 +104,5 @@ test("a push whose every ref is skipped says why, per ref, instead of a bare pas
     remote: "/somewhere/empty.git",
   });
 
-  for (const outcome of outcomes) {
-    expect(outcome.status).toBe("skipped");
-    expect(outcome.status === "skipped" ? outcome.reason : "").toContain(
-      "refs/heads/main: this clone knows no default branch of '/somewhere/empty.git'",
-    );
-  }
+  expect(outcomes.map((outcome) => outcome.status)).toEqual(["pass"]);
 });

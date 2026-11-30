@@ -3,7 +3,7 @@
 
 import { HOOK_POINTS } from "../engine/registry.ts";
 import { mergeOf, wantedFiles } from "./files.ts";
-import { choicesOf } from "./questions.ts";
+import { choicesOf, owned } from "./questions.ts";
 import { inDependencyOrder } from "./runner.ts";
 import { STACKS } from "./stacks.ts";
 import type { Action, Answers, RepoFacts } from "./types.ts";
@@ -38,22 +38,31 @@ function fileAction(
 }
 
 /** The setup commands of a new project's stack, each after every file and after the command
- * before it; none once the stack's marker file exists, because the setup has run. */
+ * before it. The marker lists the commands that ran: a later run runs only the ones it lacks (an
+ * offer added later) and the last command, which finishes the setup, with them. */
 function setup(repo: RepoFacts, choices: ReturnType<typeof choicesOf>): Action[] {
   const created = choices.created;
   const stack = created === null ? undefined : STACKS[created.language];
   if (created === null || stack === undefined) {
     return [];
   }
-  if (stack.marker !== undefined && repo.existing[stack.marker] !== undefined) {
+  const files = wantedFiles(repo, choices).map((file) => `file:${file.path}`);
+  const recorded = stack.marker === undefined ? undefined : repo.existing[stack.marker];
+  const ran = new Set(recorded?.split("\n") ?? []);
+  const all = stack.setup(created.project);
+  const missing = all.filter(
+    (command) =>
+      !ran.has(command.argv.join(" ")) &&
+      (command.creates === undefined || repo.existing[command.creates] === undefined),
+  );
+  const finish = all.at(-1);
+  const commands =
+    missing.length === 0 || finish === undefined || missing.includes(finish)
+      ? missing
+      : [...missing, finish];
+  if (commands.length === 0) {
     return [];
   }
-  const files = wantedFiles(repo, choices).map((file) => `file:${file.path}`);
-  const commands = stack
-    .setup(created.project)
-    .filter(
-      (command) => command.creates === undefined || repo.existing[command.creates] === undefined,
-    );
   const runs = commands.map((command, at): Action => {
     const before = commands[at - 1];
     return {
@@ -75,8 +84,8 @@ function setup(repo: RepoFacts, choices: ReturnType<typeof choicesOf>): Action[]
             id: `file:${stack.marker}`,
             kind: "write",
             path: stack.marker,
-            content: `${commands.map((command) => command.argv.join(" ")).join("\n")}\n`,
-            how: "create",
+            content: `${all.map((command) => command.argv.join(" ")).join("\n")}\n`,
+            how: recorded === undefined ? "create" : "replace",
             dependsOn: last === undefined ? files : [runId(last)],
           },
         ];
@@ -97,7 +106,7 @@ export function plan(repo: RepoFacts, answers: Answers): Action[] {
       file.content,
       repo.existing[file.path],
       answers[`file:${file.path}`],
-      file.seed === true,
+      owned(repo, file),
     ),
   );
   // a hook the project already has is added to only where the answer says so

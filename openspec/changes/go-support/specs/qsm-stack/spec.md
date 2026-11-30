@@ -60,6 +60,12 @@ detector, and `go-mod` SHALL count what `go mod tidy -diff` would change.
 vulnerability whose code the project calls ends the push `worse`, also when the pushed change did
 not bring it. When it cannot reach its database it SHALL be a warning and SHALL not block.
 
+#### Scenario: A first push is scanned
+
+- **WHEN** a branch is pushed to a remote that holds nothing for it yet
+- **THEN** the push SHALL be scored as a new tree, so a called vulnerability SHALL end it `worse`
+  while every compared checker only reports its counts
+
 #### Scenario: Offline is a warning
 
 - **WHEN** `govulncheck` cannot reach its database at a push

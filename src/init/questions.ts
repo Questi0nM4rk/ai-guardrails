@@ -296,11 +296,18 @@ const MERGE = {
   reason: "the file keeps everything it has and gains what it lacks",
 };
 
+/** A seed a project already owns: one an earlier init wrote, which a recorded gate selection
+ * shows. On a repository init never ran in, a file of a seed's path is the project's own, and
+ * what happens to it is a question. */
+export function owned(repo: RepoFacts, file: { readonly seed?: true }): boolean {
+  return file.seed === true && repo.recorded !== null;
+}
+
 /** One question per file init wants that exists with other content. */
 function fileQuestions(repo: RepoFacts, choices: Choices): Question[] {
   return wantedFiles(repo, choices).flatMap((file): Question[] => {
     const existing = repo.existing[file.path];
-    if (existing === undefined || existing === file.content || file.seed === true) {
+    if (existing === undefined || existing === file.content || owned(repo, file)) {
       return [];
     }
     const mergeable = mergeOf(file.path, existing, file.content) !== null;

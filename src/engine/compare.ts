@@ -652,7 +652,9 @@ function compared(
     : [];
   return {
     kind: "measured",
-    pass: current.tally.total <= previous.tally.total && worse.length === 0 && !gained,
+    pass:
+      !hasReference ||
+      (current.tally.total <= previous.tally.total && worse.length === 0 && !gained),
     summary: notes.length === 0 ? totals : `${totals}; ${notes.join("; ")}`,
     output: current.output,
     tally: current.tally,

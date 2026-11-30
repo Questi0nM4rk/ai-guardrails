@@ -412,6 +412,10 @@ function noRemote(gate: string): GateOutcome {
 
 type PushScore = (before: Sha, after: Sha) => Promise<GateOutcome>;
 
+/** How a gate scores a pushed ref the remote has nothing to compare with; a gate without one
+ * skips such a ref. */
+type NewScore = (after: Sha) => Promise<GateOutcome>;
+
 /** One pushed ref scored against what the remote holds, the reason it has nothing to compare, or
  * the failure when this clone holds neither commit of its range. */
 async function scorePushedRef(
@@ -420,10 +424,14 @@ async function scorePushedRef(
   ref: PushedRef,
   remote: string,
   score: PushScore,
+  scoreNew: NewScore | undefined,
 ): Promise<GateOutcome | { skipped: string }> {
   const before = pushReference(root, ref, remote);
   if (before === null) {
-    return { skipped: pushSkipReason(root, ref, remote) };
+    const tip = resolveRef(root, ref.localOid);
+    return scoreNew === undefined || tip === null
+      ? { skipped: pushSkipReason(root, ref, remote) }
+      : scoreNew(tip);
   }
   const [from, to] = [resolveRef(root, before), resolveRef(root, ref.localOid)];
   if (from === null || to === null) {
@@ -442,6 +450,7 @@ async function scorePushedRefs(
   pushLines: string | undefined,
   remote: string | undefined,
   score: PushScore,
+  scoreNew?: NewScore,
 ): Promise<GateOutcome> {
   const inputs = pushInputs(gate, pushLines, remote);
   if (!("refs" in inputs)) {
@@ -449,7 +458,7 @@ async function scorePushedRefs(
   }
   const outcomes: (GateOutcome | { skipped: string })[] = [];
   for (const ref of inputs.refs) {
-    const outcome = await scorePushedRef(gate, root, ref, inputs.remote, score);
+    const outcome = await scorePushedRef(gate, root, ref, inputs.remote, score, scoreNew);
     if ("status" in outcome && outcome.status === "failed") {
       return outcome;
     }
@@ -493,15 +502,20 @@ async function runGate(
   pushLines?: string,
   remote?: string,
 ): Promise<GateOutcome> {
-  const scorePush = (score: PushScore) => scorePushedRefs(name, root, pushLines, remote, score);
   switch (name) {
     case "secrets":
       return secretsGate(root, point, pushLines, remote);
     case "checks":
       return point === "pre-commit"
         ? checksAtCommit(root, point)
-        : scorePush((before, after) =>
-            checksAt(root, before, { kind: "commit", sha: after }, point),
+        : scorePushedRefs(
+            name,
+            root,
+            pushLines,
+            remote,
+            (before, after) => checksAt(root, before, { kind: "commit", sha: after }, point),
+            // a first push is a new tree: a starting point, where only an absolute checker fails
+            (after) => checksAt(root, null, { kind: "commit", sha: after }, point),
           );
     default:
       throw new QsmError("failed", `unknown gate '${String(name satisfies never)}'`, {
