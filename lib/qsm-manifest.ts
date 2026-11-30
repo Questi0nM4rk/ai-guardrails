@@ -39,6 +39,9 @@ export interface QsmManifest {
     readonly doctor?: string;
     /** the one rule file this tool ships for hook-kit, relative to the plugin root */
     readonly guard?: string;
+    /** how the binary is built: `run`, words split by spaces and run without a shell, writes `out`,
+     * both relative to the plugin root */
+    readonly build: { readonly run: string; readonly out: string };
     /** "<bin> <verb>" -> its declaration */
     readonly commands: Readonly<Record<string, CommandDecl>>;
   };
@@ -144,6 +147,20 @@ function readBin(v: unknown, where: At): Record<string, string> {
   return Object.fromEntries(Object.entries(r).map(([k, x]) => [k, readString(x, at(where, k))]));
 }
 
+function readBuild(v: unknown, where: At): { run: string; out: string } {
+  const r = readRecord(v, where);
+  onlyKnown(r, ["run", "out"], where);
+  const run = readString(r["run"], at(where, "run"));
+  const out = readString(r["out"], at(where, "out"));
+  if (run.trim() === "") {
+    fail(at(where, "run"), "the command that builds the binary");
+  }
+  if (out === "" || isAbsolute(out)) {
+    fail(at(where, "out"), "the relative path the build writes");
+  }
+  return { run, out };
+}
+
 function readLinks(v: unknown, where: At): Record<string, string> {
   const links = readBin(v, where);
   for (const [name, source] of Object.entries(links)) {
@@ -165,9 +182,10 @@ export function parseManifest(raw: unknown, file = "qsm.json"): QsmManifest {
   const where = at({ file, field: "" }, "qsm");
   onlyKnown(root, ["name", "qsm"], { file, field: "" });
   const qsm = readRecord(root["qsm"], where);
-  onlyKnown(qsm, ["bin", "links", "noun", "doctor", "guard", "commands"], where);
+  onlyKnown(qsm, ["bin", "links", "noun", "doctor", "guard", "build", "commands"], where);
   const commands = readRecord(qsm["commands"], at(where, "commands"));
   const guard = readOptString(qsm["guard"], at(where, "guard"));
+  const build = readBuild(qsm["build"], at(where, "build"));
   const name = readOptString(root["name"], { file, field: "name" });
   const noun = readOptString(qsm["noun"], at(where, "noun"));
   const doctor = readOptString(qsm["doctor"], at(where, "doctor"));
@@ -197,6 +215,7 @@ export function parseManifest(raw: unknown, file = "qsm.json"): QsmManifest {
       ...(noun !== undefined && { noun }),
       ...(doctor !== undefined && { doctor }),
       ...(guard !== undefined && { guard }),
+      build,
       commands: Object.fromEntries(
         Object.entries(commands).map(([k, d]) => [k, readDecl(d, at(at(where, "commands"), k))]),
       ),

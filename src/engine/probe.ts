@@ -3,7 +3,7 @@
 // one init wrote. Each broken scenario is one line, `qsm.json:1 contract-<n> <what>`, which the
 // registry counts like any finding.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isRecord, messageOf, OUTCOMES } from "../../lib/outcome.ts";
@@ -12,6 +12,7 @@ import {
   type CommandDecl,
   loadManifest,
   ManifestError,
+  type QsmManifest,
   toKebab,
   verbsOf,
 } from "../../lib/qsm-manifest.ts";
@@ -228,35 +229,22 @@ function fuzzFindings(tool: Tool): string[] {
   return out;
 }
 
-function packageOf(dir: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-    return isRecord(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-/** The tool's binary, built by its own build command: the path package.json names for it. */
-function builtBinary(dir: string, name: string): string {
-  const pkg = packageOf(dir);
-  const bin = isRecord(pkg["bin"]) ? pkg["bin"][name] : undefined;
-  if (typeof bin !== "string") {
-    throw new QsmError("failed", `${dir}/package.json names no bin for ${name}`, {
-      next: `add "bin": { "${name}": "./dist/${name}" } and a build script that writes it`,
-    });
-  }
-  const built = spawnMarked("qsm-stack", "bun", ["run", "build"], {
+/** The tool's binary, built by the command `qsm.build` names, at the path it names. */
+function builtBinary(dir: string, name: string, build: QsmManifest["qsm"]["build"]): string {
+  const [command = "", ...args] = build.run.split(" ").filter((word) => word !== "");
+  const built = spawnMarked("qsm-stack", command, args, {
     cwd: dir,
     timeout: BUILD_MS,
     killSignal: "SIGKILL",
   });
   if (built.status !== 0) {
-    throw new QsmError("failed", `the build of ${name} failed: ${built.stderr.trim()}`, {
-      next: "run bun run build there and fix what it reports",
-    });
+    throw new QsmError(
+      "failed",
+      `the build of ${name} failed: ${(built.error?.message ?? built.stderr).trim()}`,
+      { next: `run ${build.run} in ${dir} and fix what it reports` },
+    );
   }
-  return resolve(dir, bin);
+  return resolve(dir, build.out);
 }
 
 /** The contract report of the tool in `dir`: one line per broken scenario, none when it keeps
@@ -277,7 +265,7 @@ export function probe(dir: string): string {
     mkdirSync(join(sandbox, part));
   }
   const tool: Tool = {
-    binary: builtBinary(dir, name),
+    binary: builtBinary(dir, name, manifest.qsm.build),
     verbs: verbsOf(manifest, name),
     sandbox,
   };

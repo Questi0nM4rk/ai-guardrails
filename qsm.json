@@ -4,6 +4,10 @@
     "bin": {
       "qsm-stack": "src/cli.ts"
     },
+    "build": {
+      "run": "bun run build",
+      "out": "dist/qsm-stack"
+    },
     "commands": {
       "qsm-stack init": {
         "description": "Ask every setup question in the terminal, write the answers file, and apply it",

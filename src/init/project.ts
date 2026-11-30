@@ -53,6 +53,7 @@ const MANIFEST = (name: string): string => `{
   "name": "${name}",
   "qsm": {
     "bin": { "${name}": "src/cli.ts" },
+    "build": { "run": "bun run build", "out": "dist/${name}" },
     "commands": {
       "${name} doctor": {
         "description": "Report which tools this one needs are present, with how to install each missing one (exit 4 = missing)"
