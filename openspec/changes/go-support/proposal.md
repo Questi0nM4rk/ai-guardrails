@@ -45,7 +45,6 @@ After `init` the project barely needs qsm-stack; the git hooks may keep calling 
 | Lint tool | `golangci-lint` v2, which also judges the format (`gofumpt` or `gofmt`, and `goimports`) |
 | Scope | full: `init` creates a new Go project with a Go kit for its binary |
 | Guard | one prebuilt guard, `strict-deny`, the same for every project |
-| Go TUI | not in the kit; nothing calls it yet |
 | shell-ast delivery | Go module and CLI binary, no npm |
 | Project kinds | `cli` and `library` for Go, `cli` for TypeScript; a kind is one table entry |
 | Vulnerabilities | `govulncheck` is absolute, at a push only, a warning when offline |
@@ -53,6 +52,9 @@ After `init` the project barely needs qsm-stack; the git hooks may keep calling 
 | Tools | installed with `go install` on this machine for the proof |
 
 ## Open, not part of this change
+
+- A TUI in the Go kit, or a TUI library as an offer: left out in the night run because nothing
+  calls it yet; the owner decides.
 
 - qsm-stack and hook-kit in Go.
 - A finding for a tracked `go.work` or a `replace` with a local path; `init` only ignores `go.work`.
