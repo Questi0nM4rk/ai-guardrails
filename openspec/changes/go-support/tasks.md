@@ -26,7 +26,7 @@ Each line ends in working code and names its proof. Order is dependency order.
       recorded from the real tools, `GOTOOLCHAIN=local`, the version answer as `missing`,
       `golangci-lint fmt` as the fixer. Proof: parser tests on the recordings; `check` on a temp
       module with a new lint finding ends `worse`.
-- [ ] 4.2 `govulncheck`, absolute at a push, offline a warning. Proof: a test of the comparison
+- [x] 4.2 `govulncheck`, absolute at a push, offline a warning. Proof: a test of the comparison
       with a recorded finding.
 - [x] 4.3 The Go profile `profiles/{general,strict}/go/.golangci.json`. Proof:
       `golangci-lint config verify` on both.
@@ -44,5 +44,5 @@ Each line ends in working code and names its proof. Order is dependency order.
 
 ## 7. The proof
 
-- [ ] 7.1 `scripts/prove.ts`: the Go run and the converted copy of shell-ast's `processor/`.
+- [x] 7.1 `scripts/prove.ts`: the Go run and the converted copy of shell-ast's `processor/`.
       Proof: its last line, with the head.

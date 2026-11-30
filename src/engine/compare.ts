@@ -621,7 +621,7 @@ async function evalChecker({
   if (!("tally" in current && "tally" in previous)) {
     return unscored(spec.name, current, previous, timeoutMs);
   }
-  return compared(spec.name, previous, current, renames);
+  return compared(spec.name, previous, current, renames, before !== null || spec.absolute === true);
 }
 
 /** Both sides scored: the ratchet's rule over their tallies. */
@@ -630,15 +630,19 @@ function compared(
   previous: Scored,
   current: Scored,
   renames: Renames,
+  hasReference: boolean,
 ): CheckerResult {
   const worse = worsePaths(previous.tally, current.tally, renames);
   const totals = `${name}: ${previous.tally.total} -> ${current.tally.total}`;
   const fresh = newFindings(previous.tally, current.tally, renames);
   const gained = fresh !== undefined && fresh.gained > 0;
-  const notes = [
-    ...(worse.length === 0 ? [] : [`worse: ${describeWorse(worse)}`]),
-    ...(gained ? [`${fresh.gained} new`] : []),
-  ];
+  // a tree with no reference is a starting point: its counts are said, and nothing is worse
+  const notes = hasReference
+    ? [
+        ...(worse.length === 0 ? [] : [`worse: ${describeWorse(worse)}`]),
+        ...(gained ? [`${fresh.gained} new`] : []),
+      ]
+    : [];
   return {
     kind: "measured",
     pass: current.tally.total <= previous.tally.total && worse.length === 0 && !gained,

@@ -102,11 +102,31 @@ func Run(bin string, verbs []Verb, argv []string, stdout, stderr io.Writer) int 
 		}
 		words = append(words, word)
 	}
-	result := dispatch(bin, verbs, words, stderr)
-	if err := write(result, asJSON, stdout, stderr); err != nil {
+	result := checked(dispatch(bin, verbs, words, stderr))
+	write := writeText
+	if asJSON {
+		write = writeJSON
+	}
+	if err := write(result, stdout, stderr); err != nil {
 		return outcomes[Failed].exit
 	}
 	return outcomes[result.Code].exit
+}
+
+// checked is the result with a code of the six and its warnings as a list: a verb that returned
+// another code is a defect, reported as one.
+func checked(result Result) Result {
+	if _, known := outcomes[result.Code]; !known {
+		result = Result{
+			Code:    Failed,
+			Message: "a verb returned the unknown code '" + string(result.Code) + "'",
+			Data:    map[string]any{"next": "return one of the six codes"},
+		}
+	}
+	if result.Warnings == nil {
+		result.Warnings = []string{}
+	}
+	return result
 }
 
 func dispatch(bin string, verbs []Verb, words []string, stderr io.Writer) Result {
@@ -169,25 +189,36 @@ func parse(verb Verb, words []string) (Call, error) {
 		if word == "--help" {
 			return Call{}, errHelp
 		}
-		name, value, hasValue := strings.Cut(strings.TrimPrefix(word, "--"), "=")
-		flag, known := flagOf(verb, name)
-		switch {
-		case !known:
-			return Call{}, errors.New("unknown flag --" + name + " for " + verb.Name)
-		case flag.Takes && hasValue:
-			call.Flags[name] = value
-		case flag.Takes && at+1 < len(words):
-			at++
-			call.Flags[name] = words[at]
-		case flag.Takes:
-			return Call{}, errors.New("--" + name + " needs a value")
-		case hasValue:
-			return Call{}, errors.New("--" + name + " takes no value")
-		default:
-			call.Flags[name] = "true"
+		used, err := takeFlag(verb, words[at:], call.Flags)
+		if err != nil {
+			return Call{}, err
 		}
+		at += used - 1
 	}
 	return call, nil
+}
+
+// takeFlag reads the flag that words starts with into flags, and returns how many words it used.
+func takeFlag(verb Verb, words []string, flags map[string]string) (int, error) {
+	name, value, hasValue := strings.Cut(strings.TrimPrefix(words[0], "--"), "=")
+	flag, known := flagOf(verb, name)
+	switch {
+	case !known:
+		return 0, errors.New("unknown flag --" + name + " for " + verb.Name)
+	case flag.Takes && hasValue:
+		flags[name] = value
+		return 1, nil
+	case flag.Takes && len(words) > 1:
+		flags[name] = words[1]
+		return 2, nil
+	case flag.Takes:
+		return 0, errors.New("--" + name + " needs a value")
+	case hasValue:
+		return 0, errors.New("--" + name + " takes no value")
+	default:
+		flags[name] = "true"
+		return 1, nil
+	}
 }
 
 func flagOf(verb Verb, name string) (Flag, bool) {
@@ -236,37 +267,28 @@ func fromError(bin string, err error) Result {
 	}
 }
 
-func write(result Result, asJSON bool, stdout, stderr io.Writer) error {
-	known, ok := outcomes[result.Code]
-	if !ok {
-		result = Result{
-			Code:    Failed,
-			Message: "a verb returned the unknown code '" + string(result.Code) + "'",
-			Data:    map[string]any{"next": "return one of the six codes"},
-		}
-		known = outcomes[Failed]
-	}
-	warnings := result.Warnings
-	if warnings == nil {
-		warnings = []string{}
-	}
-	if asJSON {
-		line, err := json.Marshal(envelope{
-			Code:     result.Code,
-			Exit:     known.exit,
-			Reason:   known.reason,
-			Message:  result.Message,
-			Warnings: warnings,
-			Data:     result.Data,
-		})
-		if err != nil {
-			return err
-		}
-		_, err = stdout.Write(append(line, '\n'))
+// writeJSON writes the result as one line of JSON on stdout.
+func writeJSON(result Result, stdout, _ io.Writer) error {
+	known := outcomes[result.Code]
+	line, err := json.Marshal(envelope{
+		Code:     result.Code,
+		Exit:     known.exit,
+		Reason:   known.reason,
+		Message:  result.Message,
+		Warnings: result.Warnings,
+		Data:     result.Data,
+	})
+	if err != nil {
 		return err
 	}
+	_, err = stdout.Write(append(line, '\n'))
+	return err
+}
+
+// writeText writes an OK message on stdout; a failure, its next step and every warning on stderr.
+func writeText(result Result, stdout, stderr io.Writer) error {
 	var text strings.Builder
-	for _, warning := range warnings {
+	for _, warning := range result.Warnings {
 		text.WriteString("warning: " + warning + "\n")
 	}
 	if result.Code == OK {

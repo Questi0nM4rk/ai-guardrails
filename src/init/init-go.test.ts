@@ -67,6 +67,9 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
     "tool golang.org/x/exp/cmd/apidiff",
   );
   expect(check.exit).toBe(0);
+  // a project init made is at zero on its own gates: no checker counts a finding
+  expect(check.stderr).not.toMatch(/-> [1-9]/);
+  expect(check.stderr).not.toContain("worse");
   expect(probed.stdout.trim()).toBe("");
   expect(probed.exit).toBe(0);
   expect(again.exit).toBe(0);
