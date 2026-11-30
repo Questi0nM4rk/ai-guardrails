@@ -1,0 +1,531 @@
+// The Go stack: a new Go module of the kinds `cli` and `library`, the offers a person may add, and
+// the commands that finish it. Every module and tool comes from the Go proxy at its latest version
+// when init runs, and go.mod and tools/go.mod pin what it resolved. Each file is written in the
+// form gofumpt keeps, so a fresh project has no formatting finding.
+
+import type { WantedFile } from "./files.ts";
+import { GO_KIT } from "./kit-data.ts";
+import type { Command, Offer, Project, Stack } from "./stacks.ts";
+
+/** The package name of the module's root: the last word of its path, letters and digits only. */
+function packageOf(module: string): string {
+  const last = module.split("/").at(-1) ?? module;
+  const name = last.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+  return /^[a-z]/.test(name) ? name : `pkg${name}`;
+}
+
+/** The modules an offer brings, imported by the file it writes, and the tools it installs. */
+interface GoOffer extends Offer {
+  /** modules imported by the library's test files */
+  readonly testModules?: readonly string[];
+  /** tools run as `go tool -modfile=tools/go.mod <name>` */
+  readonly tools?: readonly string[];
+  readonly files: (p: GoProject) => WantedFile[];
+  /** the commands that run it, for the README */
+  readonly use: (p: GoProject) => string[];
+}
+
+interface GoProject extends Project {
+  readonly pkg: string;
+  readonly library: boolean;
+  readonly cli: boolean;
+}
+
+const TOOL = "go tool -modfile=tools/go.mod";
+
+const fuzzLibrary = (p: GoProject): string => `package ${p.pkg}
+
+import (
+	"strings"
+	"testing"
+)
+
+// FuzzWords checks that no input makes Words lose a non-space byte.
+func FuzzWords(f *testing.F) {
+	f.Add("one two")
+	f.Add(" \\t\\n")
+	f.Fuzz(func(t *testing.T, s string) {
+		joined := strings.Join(Words(s), "")
+		if len(strings.Join(strings.Fields(s), "")) != len(joined) {
+			t.Fatalf("Words(%q) lost bytes: %q", s, joined)
+		}
+	})
+}
+`;
+
+const fuzzCli = (p: GoProject): string => `package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	"${p.module}/cmd/${p.name}/internal/kit"
+)
+
+// FuzzRun checks that every call ends in one of the six exits with one JSON envelope.
+func FuzzRun(f *testing.F) {
+	f.Add("doctor", "--json")
+	f.Add("nope", "--x=")
+	f.Fuzz(func(t *testing.T, verb, flag string) {
+		var stdout, stderr bytes.Buffer
+		exit := kit.Run("${p.name}", verbs(), []string{verb, flag, "--json"}, &stdout, &stderr)
+		if exit < 0 || exit > 5 {
+			t.Fatalf("exit %d is none of the six", exit)
+		}
+		if !json.Valid(bytes.TrimSpace(stdout.Bytes())) {
+			t.Fatalf("not one envelope: %q", stdout.String())
+		}
+	})
+}
+`;
+
+const OFFERS: readonly GoOffer[] = [
+  {
+    id: "fuzz",
+    label: "Fuzz target",
+    reason: "a native Go fuzz target over the library's function, or over the binary's arguments",
+    kinds: ["cli", "library"],
+    recommended: true,
+    files: (p) => [
+      ...(p.library ? [{ path: "words_fuzz_test.go", content: fuzzLibrary(p) }] : []),
+      ...(p.cli ? [{ path: `cmd/${p.name}/fuzz_test.go`, content: fuzzCli(p) }] : []),
+    ],
+    use: (p) => [
+      ...(p.library ? ["go test -run '^$' -fuzz FuzzWords -fuzztime 30s ."] : []),
+      ...(p.cli ? [`go test -run '^$' -fuzz FuzzRun -fuzztime 30s ./cmd/${p.name}`] : []),
+    ],
+  },
+  {
+    id: "go-cmp",
+    label: "go-cmp",
+    reason: "github.com/google/go-cmp: a readable diff of two values in a test",
+    kinds: ["library"],
+    recommended: true,
+    testModules: ["github.com/google/go-cmp"],
+    files: (p) => [
+      {
+        path: "words_cmp_test.go",
+        content: `package ${p.pkg}
+
+import (
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+func TestWordsDiff(t *testing.T) {
+	if diff := cmp.Diff([]string{"one", "two"}, Words(" one  two ")); diff != "" {
+		t.Fatalf("Words (-want +got):\\n%s", diff)
+	}
+}
+`,
+      },
+    ],
+    use: () => [],
+  },
+  {
+    id: "testify",
+    label: "testify",
+    reason: "github.com/stretchr/testify: require and assert helpers in a test",
+    kinds: ["library"],
+    recommended: false,
+    testModules: ["github.com/stretchr/testify"],
+    files: (p) => [
+      {
+        path: "words_require_test.go",
+        content: `package ${p.pkg}
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestWordsRequire(t *testing.T) {
+	require.Equal(t, []string{"one", "two"}, Words("one two"))
+}
+`,
+      },
+    ],
+    use: () => [],
+  },
+  {
+    id: "rapid",
+    label: "rapid",
+    reason: "pgregory.net/rapid: property tests over generated inputs",
+    kinds: ["library"],
+    recommended: false,
+    testModules: ["pgregory.net/rapid"],
+    files: (p) => [
+      {
+        path: "words_property_test.go",
+        content: `package ${p.pkg}
+
+import (
+	"strings"
+	"testing"
+
+	"pgregory.net/rapid"
+)
+
+func TestWordsHoldNoSpace(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		for _, word := range Words(rapid.String().Draw(t, "s")) {
+			if strings.ContainsAny(word, " \\t\\n") {
+				t.Fatalf("word %q holds a space", word)
+			}
+		}
+	})
+}
+`,
+      },
+    ],
+    use: () => [],
+  },
+  {
+    id: "bench",
+    label: "Benchmark and benchstat",
+    reason: "a benchmark, and golang.org/x/perf's benchstat to compare two runs",
+    kinds: ["library"],
+    recommended: false,
+    tools: ["golang.org/x/perf/cmd/benchstat"],
+    files: (p) => [
+      {
+        path: "words_bench_test.go",
+        content: `package ${p.pkg}
+
+import "testing"
+
+func BenchmarkWords(b *testing.B) {
+	for b.Loop() {
+		Words("one two three four")
+	}
+}
+`,
+      },
+    ],
+    use: () => [
+      "go test -run '^$' -bench . -count 10 . > old.txt   # before the change",
+      "go test -run '^$' -bench . -count 10 . > new.txt   # after it",
+      `${TOOL} benchstat old.txt new.txt`,
+    ],
+  },
+  {
+    id: "gremlins",
+    label: "gremlins (mutation testing)",
+    reason: "github.com/go-gremlins/gremlins: v0.5.1 from 2024, measured working on Go 1.27",
+    kinds: ["cli", "library"],
+    recommended: false,
+    tools: ["github.com/go-gremlins/gremlins/cmd/gremlins"],
+    files: () => [],
+    use: () => [`${TOOL} gremlins unleash`],
+  },
+  {
+    id: "apidiff",
+    label: "apidiff",
+    reason: "golang.org/x/exp's apidiff: what changed in the exported API since the last tag",
+    kinds: ["library"],
+    recommended: true,
+    tools: ["golang.org/x/exp/cmd/apidiff"],
+    files: () => [],
+    use: (p) => [
+      `git worktree add ../${p.name}-base "$(git describe --tags --abbrev=0)"`,
+      `(cd ../${p.name}-base && ${TOOL} apidiff -m -w ../${p.name}.api ${p.module})`,
+      `${TOOL} apidiff -m -incompatible ../${p.name}.api ${p.module}`,
+      `git worktree remove ../${p.name}-base`,
+    ],
+  },
+  {
+    id: "pure",
+    label: "Pure library",
+    reason:
+      "the library's code may not import os, os/exec, net, syscall, unsafe, plugin or math/rand: it reads, runs and opens nothing",
+    kinds: ["library"],
+    recommended: false,
+    files: () => [],
+    use: () => [],
+  },
+  {
+    id: "goreleaser",
+    label: "GoReleaser",
+    reason: "a .goreleaser.yaml for one static binary; the version comes from the build info",
+    kinds: ["cli"],
+    recommended: false,
+    files: (p) => [
+      {
+        path: ".goreleaser.yaml",
+        content: `version: 2
+builds:
+  - main: ./cmd/${p.name}
+    binary: ${p.name}
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+`,
+      },
+    ],
+    use: () => [
+      "goreleaser release --snapshot --clean   # install: https://goreleaser.com/install/",
+    ],
+  },
+];
+
+/** The standard-library packages a pure library's code may not import. */
+const IMPURE = ["os", "os/exec", "net", "syscall", "unsafe", "plugin", "math/rand"];
+
+function chosen(p: GoProject): GoOffer[] {
+  return OFFERS.filter(
+    (offer) => p.offers.includes(offer.id) && offer.kinds.some((kind) => p.kinds.includes(kind)),
+  );
+}
+
+/** What the library's files may import: the standard library and the module itself; its tests
+ * add the modules the chosen offers bring; `cmd/` has no rule. */
+function depguard(p: GoProject): string {
+  const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
+  const pure = p.offers.includes("pure")
+    ? { deny: IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" })) }
+    : {};
+  const config = {
+    linters: {
+      enable: ["depguard"],
+      settings: {
+        depguard: {
+          rules: {
+            library: {
+              "list-mode": "strict",
+              files: ["$all", "!$test", "!**/cmd/**"],
+              allow: ["$gostd", p.module],
+              ...pure,
+            },
+            "library-tests": {
+              "list-mode": "strict",
+              files: ["$test", "!**/cmd/**"],
+              allow: ["$gostd", p.module, ...testModules],
+            },
+          },
+        },
+      },
+    },
+  };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
+const MANIFEST = (p: GoProject): string => `{
+  "name": "${p.name}",
+  "qsm": {
+    "bin": { "${p.name}": "cmd/${p.name}" },
+    "build": { "run": "go build -o dist/${p.name} ./cmd/${p.name}", "out": "dist/${p.name}" },
+    "commands": {
+      "${p.name} doctor": {
+        "description": "Report which tools this one needs are present, with how to install each missing one (exit 4 = missing)"
+      }
+    }
+  }
+}
+`;
+
+const MAIN = (
+  p: GoProject,
+): string => `// Command ${p.name} is one binary whose verbs qsm.json declares.
+package main
+
+import (
+	"os"
+
+	"${p.module}/cmd/${p.name}/internal/kit"
+)
+
+func main() {
+	os.Exit(kit.Run("${p.name}", verbs(), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// verbs are the verbs qsm.json declares, each with its flags and what it runs.
+func verbs() []kit.Verb {
+	return []kit.Verb{
+		{
+			Name:    "doctor",
+			Summary: "Report which tools this one needs are present, with how to install each missing one (exit 4 = missing)",
+			Run:     doctor,
+		},
+	}
+}
+
+// doctor names each tool ${p.name} needs that is not on PATH.
+func doctor(kit.Call) (kit.Result, error) {
+	return kit.Doctor("${p.name}", []kit.Tool{}), nil
+}
+`;
+
+const MAIN_TEST = (p: GoProject): string => `package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	"${p.module}/cmd/${p.name}/internal/kit"
+)
+
+type envelope struct {
+	Code string \`json:"code"\`
+	Exit int    \`json:"exit"\`
+}
+
+// run calls the binary's verbs as a shell does, and reads its one envelope.
+func run(t *testing.T, argv ...string) envelope {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	exit := kit.Run("${p.name}", verbs(), append(argv, "--json"), &stdout, &stderr)
+	var got envelope
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+		t.Fatalf("not one envelope: %q: %v", stdout.String(), err)
+	}
+	if got.Exit != exit {
+		t.Fatalf("the envelope says exit %d and Run returned %d", got.Exit, exit)
+	}
+	return got
+}
+
+func TestDoctorAnswersOK(t *testing.T) {
+	if got := run(t, "doctor"); got.Code != "ok" {
+		t.Fatalf("doctor: %+v", got)
+	}
+}
+
+func TestUndeclaredVerbIsUsage(t *testing.T) {
+	if got := run(t, "nope"); got.Code != "usage" || got.Exit != 2 {
+		t.Fatalf("nope: %+v", got)
+	}
+}
+`;
+
+const LIBRARY = (p: GoProject): string => `// Package ${p.pkg} is the library of ${p.module}.
+package ${p.pkg}
+
+import "strings"
+
+// Words returns the fields of s, split at white space. It is the example the first tests use;
+// replace it with the library's first real function.
+func Words(s string) []string {
+	return strings.Fields(s)
+}
+`;
+
+const LIBRARY_TEST = (p: GoProject): string => `package ${p.pkg}
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestWords(t *testing.T) {
+	if got := Words(" one  two "); !slices.Equal(got, []string{"one", "two"}) {
+		t.Fatalf("Words: %q", got)
+	}
+}
+`;
+
+function readme(p: GoProject): string {
+  const use = chosen(p).flatMap((offer) => offer.use(p));
+  const build = p.cli ? [`go build -o dist/${p.name} ./cmd/${p.name}`] : [];
+  const lines = [...build, "go test ./...", ...use];
+  return `# ${p.name}
+
+## Why it exists
+
+Write this first, in at most five sentences: why ${p.name} exists, what it refuses to be, and when
+it would have no reason to exist.
+
+## Develop
+
+\`\`\`bash
+${lines.join("\n")}
+\`\`\`
+`;
+}
+
+function goProject(project: Project): GoProject {
+  return {
+    ...project,
+    pkg: packageOf(project.module),
+    library: project.kinds.includes("library"),
+    cli: project.kinds.includes("cli"),
+  };
+}
+
+function files(project: Project): WantedFile[] {
+  const p = goProject(project);
+  const kit = Object.entries(GO_KIT).map(([file, content]) => ({
+    path: `cmd/${p.name}/internal/kit/${file}`,
+    content,
+  }));
+  return [
+    { path: ".gitignore", content: "dist/\ngo.work\ngo.work.sum\n" },
+    { path: ".gitattributes", content: "testdata/** -text\n" },
+    { path: "README.md", content: readme(p) },
+    ...(p.cli
+      ? [
+          { path: "qsm.json", content: MANIFEST(p) },
+          { path: `cmd/${p.name}/main.go`, content: MAIN(p) },
+          { path: `cmd/${p.name}/main_test.go`, content: MAIN_TEST(p) },
+          ...kit,
+        ]
+      : []),
+    ...(p.library
+      ? [
+          { path: `${p.pkg}.go`, content: LIBRARY(p) },
+          { path: "words_test.go", content: LIBRARY_TEST(p) },
+          { path: ".golangci.json", content: depguard(p) },
+        ]
+      : []),
+    ...chosen(p).flatMap((offer) => offer.files(p)),
+  ];
+}
+
+const LOCAL = { GOTOOLCHAIN: "local" };
+
+/** Each module at the latest version the proxy has; go.mod pins what it resolved. */
+const latest = (modules: readonly string[]): string[] => modules.map((one) => `${one}@latest`);
+
+function setup(project: Project): Command[] {
+  const p = goProject(project);
+  const offers = chosen(p);
+  const tools = latest(offers.flatMap((offer) => offer.tools ?? []));
+  const modules = latest(offers.flatMap((offer) => offer.testModules ?? []));
+  return [
+    { argv: ["go", "mod", "init", p.module], cwd: ".", env: LOCAL },
+    ...(tools.length > 0
+      ? [
+          { argv: ["go", "mod", "init", `${p.module}/tools`], cwd: "tools", env: LOCAL },
+          { argv: ["go", "get", "-tool", "-modfile=tools/go.mod", ...tools], cwd: ".", env: LOCAL },
+        ]
+      : []),
+    ...(modules.length > 0 ? [{ argv: ["go", "get", ...modules], cwd: ".", env: LOCAL }] : []),
+    { argv: ["go", "mod", "tidy"], cwd: ".", env: LOCAL },
+  ];
+}
+
+export const GO_STACK: Stack = {
+  label: "Go",
+  kinds: [
+    {
+      id: "cli",
+      label: "A CLI",
+      reason: "one binary under cmd/ that keeps the contracts: qsm.json, the Go kit, a test",
+    },
+    {
+      id: "library",
+      label: "A library",
+      reason: "a package at the module root, with depguard rules on what it may import",
+    },
+  ],
+  recommendedKinds: ["cli"],
+  offers: OFFERS,
+  asksModule: true,
+  marker: "go.mod",
+  files,
+  setup,
+};

@@ -50,7 +50,11 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
       const cwd = join(dir, action.cwd);
       mkdirSync(cwd, { recursive: true });
       const [command = "", ...args] = action.argv;
-      const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+      const result = spawnSync(command, args, {
+        cwd,
+        encoding: "utf8",
+        env: { ...process.env, ...action.env },
+      });
       return result.status === 0
         ? { status: "done" }
         : { status: "failed", detail: (result.error?.message ?? result.stderr).trim() };

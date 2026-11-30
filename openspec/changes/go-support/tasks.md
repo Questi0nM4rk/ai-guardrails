@@ -33,12 +33,12 @@ Each line ends in working code and names its proof. Order is dependency order.
 
 ## 5. The Go kit
 
-- [ ] 5.1 `kit/go/` standard library only: outcomes, envelope, error with next, `Run`; embedded by
+- [x] 5.1 `kit/go/` standard library only: outcomes, envelope, error with next, `Run`; embedded by
       a generator. Proof: `go test` in `kit/go`; `bun run build`.
 
 ## 6. Init for Go
 
-- [ ] 6.1 `src/init/stack-go.ts`: kinds, offers, files, setup. Proof: an init test that creates a
+- [x] 6.1 `src/init/stack-go.ts`: kinds, offers, files, setup. Proof: an init test that creates a
       project of both kinds with the recommended offers, builds it, runs its tests and its
       `doctor`.
 

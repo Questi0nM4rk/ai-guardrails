@@ -6,6 +6,7 @@
 import type { Language } from "../engine/registry.ts";
 import type { WantedFile } from "./files.ts";
 import { TS_STACK } from "./project.ts";
+import { GO_STACK } from "./stack-go.ts";
 
 export interface Choice {
   readonly id: string;
@@ -34,6 +35,8 @@ export interface Project {
 export interface Command {
   readonly argv: readonly string[];
   readonly cwd: string;
+  /** variables it runs with, beside init's own */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export interface Stack {
@@ -49,7 +52,7 @@ export interface Stack {
   readonly setup: (project: Project) => Command[];
 }
 
-export const STACKS: Readonly<Partial<Record<Language, Stack>>> = { ts: TS_STACK };
+export const STACKS: Readonly<Partial<Record<Language, Stack>>> = { ts: TS_STACK, go: GO_STACK };
 
 /** The stack languages among `languages`, in table order. */
 export function stackLanguages(languages: readonly Language[]): Language[] {

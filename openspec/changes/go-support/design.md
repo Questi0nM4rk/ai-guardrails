@@ -50,7 +50,7 @@ order. A failed command stops the rest and is reported with its stderr.
 | `*.go` at the root | library | the package, named after the last word of the module path |
 | `internal/` | library | left to the project |
 | `cmd/<name>/main.go` | cli | the binary |
-| `cmd/<name>/main_test.go` | cli | builds the binary and runs it, as a shell meets it |
+| `cmd/<name>/main_test.go` | cli | calls the verbs through `kit.Run` and reads the one envelope; the contract checker runs the built binary |
 | `cmd/<name>/internal/kit/` | cli | the kit; Go's `internal` rule keeps the library from importing it |
 | `qsm.json` | cli | the binary, `doctor`, `qsm.build` |
 | `.golangci.json` | all | the profile's, and the `depguard` rules of the kind `library` |

@@ -52,6 +52,7 @@ function setup(repo: RepoFacts, choices: ReturnType<typeof choicesOf>): Action[]
       kind: "run",
       argv: command.argv,
       cwd: command.cwd,
+      ...(command.env === undefined ? {} : { env: command.env }),
       dependsOn: before === undefined ? files : [`run:${before.cwd}:${before.argv.join(" ")}`],
     };
   });

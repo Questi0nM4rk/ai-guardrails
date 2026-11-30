@@ -59,6 +59,7 @@ export type Action =
       readonly kind: "run";
       readonly argv: readonly string[];
       readonly cwd: string;
+      readonly env?: Readonly<Record<string, string>>;
     });
 
 export interface ActionResult {
