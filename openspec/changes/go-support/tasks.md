@@ -77,3 +77,6 @@ Each line ends in working code and names its proof. Order is dependency order.
 - [x] 9.2 The review of 9.1: quoted `require` versions are read, a nested required module is left
       out, an existing repository gets no kit rule, a deleted file recommends no kind. Proof: two
       local modules by `replace`, tests importing both and an `internal/kit` test pass `check`.
+- [x] 9.3 The re-check of 9.2: an existing CLI without a library gets no depguard rule, a quoted
+      version is not read, a directory is no file. Proof: an existing CLI imports its own
+      `internal/` package at `check` 0; `"\x761.0.0"` keeps its module allowed.

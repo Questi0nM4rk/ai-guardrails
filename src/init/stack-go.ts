@@ -681,8 +681,9 @@ export const GO_STACK: Stack = {
       if (module === undefined) {
         return null;
       }
-      // no kind means no import rule: depguard with no rule would allow the standard library only
-      if (kinds.length === 0) {
+      // the library is the one kind with a rule here (an existing CLI has no kit); with no rule,
+      // depguard would allow the standard library only
+      if (!kinds.includes("library")) {
         return [];
       }
       const p = goProject({ name: "", module, version: "", kinds, offers });
@@ -725,10 +726,12 @@ function required(gomod: string): string[] {
     }
     const entry = block ? line : /^require\s+([^(].*)$/.exec(line)?.[1];
     block ||= /^require\s*\($/.test(line);
-    // a path and a version, each quoted or not; a quoted path with an escape is left out, as Go
-    // never writes one
+    // a path and a version, each quoted or not, the version unread; a quoted path with an escape
+    // is left out, as Go never writes one
     const m =
-      entry === undefined ? null : /^(?:"([^\s"\\]+)"\s*|([^\s"]+)\s+)"?v[^\s"]+"?$/.exec(entry);
+      entry === undefined
+        ? null
+        : /^(?:"([^\s"\\]+)"\s*|([^\s"]+)\s+)(?:"[^"]*"|v\S+)$/.exec(entry);
     const module = m?.[1] ?? m?.[2];
     if (module !== undefined) {
       found.push(module);

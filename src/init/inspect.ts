@@ -2,7 +2,7 @@
 // the pure ones.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Glob } from "bun";
 import { QsmError } from "../../lib/qsm-error.ts";
@@ -123,7 +123,9 @@ export function inspect(target: string): RepoFacts {
     detected,
     sources: sources.length,
     // a deleted file not yet staged is no longer there
-    files: files.filter((file) => existsSync(join(dir, file))),
+    files: files.filter(
+      (file) => statSync(join(dir, file), { throwIfNoEntry: false })?.isFile() === true,
+    ),
     existing,
     recorded: recordedGates(dir),
     harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],
