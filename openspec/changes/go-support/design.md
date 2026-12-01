@@ -87,8 +87,9 @@ nothing imports.
 Three scopes, measured with `golangci-lint` 2.15.0: the library's non-test files may import the
 standard library, the module itself and the chosen non-test modules (none of the offers); its test
 files add the chosen test modules; `cmd/` has no rule, so a module the binary imports
-(`bubbletea`) needs none. An existing repository gets the first scope only: its tests keep the
-modules they already use. `pure` adds the deny list to the first scope.
+(`bubbletea`) needs none. An existing repository's test scope allows the modules its `go.mod`
+already requires: its tests keep the modules they already use, and a module new to `go.mod` is a
+decision. `pure` adds the deny list to the first scope.
 
 ## The checkers
 
@@ -137,8 +138,9 @@ names `qsm-stack-guard`. Its rules deny only the bypasses of the gates (`--no-ve
 For a new project: the language it is written in (exactly one stack language among the chosen
 ones), `module:go` (kind `text`, the directory's name recommended), `kinds:go` and `offers:go`
 (kind `many`). An existing repository gets the profile's configs and the gate selection; `init`
-reads its `go.mod`, asks `kinds:go` when the file names a module, writes those kinds' import rules,
-and writes no Go file.
+reads its `go.mod`, asks `kinds:go` when the file names a module (recommended from its files: a
+root `.go` file is `library`, one under `cmd/` is `cli`), offers `pure`, the one offer that writes
+only rules, writes those import rules, and writes no Go file.
 
 ## Failure behaviour
 

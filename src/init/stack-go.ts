@@ -371,8 +371,12 @@ function chosen(p: GoProject): GoOffer[] {
  * library's code the standard library and the module itself, its tests also the modules the
  * chosen offers bring; the rest of `cmd/` has no rule. A pure library also may not call what
  * IMPURE_CALLS names, in its code and nowhere else. */
-function golangci(p: GoProject, adopted = false): string {
-  const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
+function golangci(p: GoProject, requires: readonly string[] = []): string {
+  // a required module and its packages, never another module whose path starts the same way
+  const testModules = [
+    ...chosen(p).flatMap((offer) => offer.testModules ?? []),
+    ...requires.flatMap((module) => [`${module}$`, `${module}/`]),
+  ];
   const pure = p.library && p.offers.includes("pure");
   const deny = IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" }));
   // the module itself and its packages, never another module whose path starts the same way
@@ -400,9 +404,7 @@ function golangci(p: GoProject, adopted = false): string {
         depguard: {
           rules: {
             ...(p.cli ? { kit } : {}),
-            // an existing repository's tests keep the modules they already use
-            ...(p.library ? { library } : {}),
-            ...(p.library && !adopted ? { "library-tests": libraryTests } : {}),
+            ...(p.library ? { library, "library-tests": libraryTests } : {}),
           },
         },
         // with types, an alias such as clock.Now is still time.Now
@@ -673,21 +675,28 @@ export const GO_STACK: Stack = {
   marker: ".qsm-stack/setup-go",
   files,
   setup,
-  adopt: (existing, kinds) => {
-    // the plain directive only, quoted or not: a block or an escape gets no rule rather than a
-    // wrong one
-    const module = /^\s*module\s+"?([\w.~/-]+)"?\s*(?:\/\/.*)?$/m.exec(
-      existing["go.mod"] ?? "",
-    )?.[1];
-    if (module === undefined) {
-      return null;
-    }
-    // no kind means no import rule: depguard with no rule would allow the standard library only
-    if (kinds.length === 0) {
-      return [];
-    }
-    const p = goProject({ name: "", module, version: "", kinds, offers: [] });
-    return [{ path: ".golangci.json", content: golangci(p, true) }];
+  adopt: {
+    files: (existing, kinds, offers) => {
+      const gomod = existing["go.mod"] ?? "";
+      // the plain directive only, quoted or not: a block or an escape gets no rule rather than a
+      // wrong one
+      const module = /^\s*module\s+"?([\w.~/-]+)"?\s*(?:\/\/.*)?$/m.exec(gomod)?.[1];
+      if (module === undefined) {
+        return null;
+      }
+      // no kind means no import rule: depguard with no rule would allow the standard library only
+      if (kinds.length === 0) {
+        return [];
+      }
+      const p = goProject({ name: "", module, version: "", kinds, offers });
+      // its tests keep the modules the go.mod already requires; a new one is a decision
+      return [{ path: ".golangci.json", content: golangci(p, required(gomod)) }];
+    },
+    kinds: (paths) => [
+      ...(paths.some((file) => /^[^/]+(?<!_test)\.go$/.test(file)) ? ["library"] : []),
+      ...(paths.some((file) => /^cmd\/.+\.go$/.test(file)) ? ["cli"] : []),
+    ],
+    offers: ["pure"],
   },
   refuse: (project) => {
     const pkg = packageOf(project.module);
@@ -698,6 +707,25 @@ export const GO_STACK: Stack = {
       : [];
   },
 };
+
+/** The module paths a go.mod requires, in a `require` line or block, as Go reads them. */
+function required(gomod: string): string[] {
+  const modules: string[] = [];
+  let block = false;
+  for (const line of gomod.split("\n").map((one) => one.replace(/\/\/.*$/, "").trim())) {
+    if (block && line === ")") {
+      block = false;
+      continue;
+    }
+    const entry = block ? line : /^require\s+([^(].*)$/.exec(line)?.[1];
+    block ||= /^require\s*\($/.test(line);
+    const module = entry === undefined ? undefined : /^"?([^\s"]+)"?\s+v\S+$/.exec(entry)?.[1];
+    if (module !== undefined) {
+      modules.push(module);
+    }
+  }
+  return modules;
+}
 
 const GO_KEYWORDS = new Set([
   "break",

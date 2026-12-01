@@ -67,3 +67,10 @@ Each line ends in working code and names its proof. Order is dependency order.
       them (indented, quoted); no kind writes no import rule; the version probe runs on the local
       toolchain; a verb's usage names the verb's help; `go-build` builds to `/dev/null`. Proof: each
       on its real path, and a new library-only project is at zero.
+
+## 9. The shell-ast trial of an existing Go repository
+
+- [x] 9.1 `src/init/{inspect,types,stacks,questions,files,stack-go}.ts`: an existing Go repository
+      gets `kinds:go` recommended from its files, the offer `pure`, and a test import rule that
+      allows what its `go.mod` requires. Proof: a scratch library with go-cmp in `go.mod` is asked
+      `library` and `pure`; a go-cmp test passes `check`, a test with a new module is worse.

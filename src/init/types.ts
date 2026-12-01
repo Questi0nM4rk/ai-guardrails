@@ -24,6 +24,8 @@ export interface RepoFacts {
   readonly detected: readonly Language[];
   /** how many source files of a detected language it holds */
   readonly sources: number;
+  /** its own files, relative to `dir`: tracked and untracked but not ignored in a git repository */
+  readonly files: readonly string[];
   /** every file init could write that exists, by its path relative to `dir` */
   readonly existing: Readonly<Record<string, string>>;
   /** the gate selection an earlier init recorded */

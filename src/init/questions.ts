@@ -13,7 +13,15 @@ import {
 } from "../engine/registry.ts";
 import { type Choices, mergeOf, wantedFiles } from "./files.ts";
 import { GUARD_NAME, HARNESS_OPTIONS } from "./harness.ts";
-import { offersFor, type Project, STACKS, type Stack, stackLanguages } from "./stacks.ts";
+import {
+  type Adopt,
+  type Offer,
+  offersFor,
+  type Project,
+  STACKS,
+  type Stack,
+  stackLanguages,
+} from "./stacks.ts";
 import type { Answer, Answers, Question, RepoFacts } from "./types.ts";
 
 const LANGUAGE_LABEL: Readonly<Record<string, string>> = {
@@ -273,29 +281,57 @@ function stackQuestions(repo: RepoFacts, answers: Answers): Question[] {
 }
 
 /** The stacks an existing repository holds a project of and that have kinds to choose. */
-function adoptable(repo: RepoFacts, answers: Answers): { language: Language; stack: Stack }[] {
+function adoptable(
+  repo: RepoFacts,
+  answers: Answers,
+): { language: Language; stack: Stack; adopt: Adopt }[] {
   if (answers["use"] === "new") {
     return [];
   }
   return stackLanguages(listOf(answers["languages"]).filter(isLanguage)).flatMap((language) => {
     const stack = STACKS[language];
+    const adopt = stack?.adopt;
     return stack !== undefined &&
+      adopt !== undefined &&
       stack.kinds.length > 1 &&
-      (stack.adopt?.(repo.existing, []) ?? null) !== null
-      ? [{ language, stack }]
+      adopt.files(repo.existing, [], []) !== null
+      ? [{ language, stack, adopt }]
       : [];
   });
 }
 
-/** The kinds question of each stack an existing repository holds: they decide the import rules. */
+/** The offers an existing repository may take for the kinds chosen. */
+function adoptOffers(stack: Stack, adopt: Adopt, kinds: readonly string[]): Offer[] {
+  return offersFor(stack, kinds).filter((offer) => adopt.offers.includes(offer.id));
+}
+
+/** The kinds question of each stack an existing repository holds, recommended from its files, and
+ * the offers that write only rules once the kinds are answered: they decide the import rules. */
 function adoptQuestions(repo: RepoFacts, answers: Answers): Question[] {
-  return adoptable(repo, answers).map(({ language, stack }) => ({
-    id: `kinds:${language}`,
-    kind: "many",
-    prompt: `What does this ${stack.label} project build? The kinds decide its import rules.`,
-    options: stack.kinds,
-    recommended: stack.recommendedKinds,
-  }));
+  return adoptable(repo, answers).flatMap(({ language, stack, adopt }) => {
+    const kinds: Question = {
+      id: `kinds:${language}`,
+      kind: "many",
+      prompt: `What does this ${stack.label} project build? The kinds decide its import rules.`,
+      options: stack.kinds,
+      recommended: adopt.kinds(repo.files),
+    };
+    const offers = isValid(kinds, answers[kinds.id])
+      ? adoptOffers(stack, adopt, listOf(answers[kinds.id]))
+      : [];
+    return offers.length > 0
+      ? [
+          kinds,
+          {
+            id: `offers:${language}`,
+            kind: "many",
+            prompt: "Which rules does it add?",
+            options: offers.map(({ id, label, reason }) => ({ id, label, reason })),
+            recommended: offers.filter((offer) => offer.recommended).map((offer) => offer.id),
+          },
+        ]
+      : [kinds];
+  });
 }
 
 /** The answers read into what they decide; the caller has made sure each is valid. */
@@ -305,6 +341,7 @@ export function choicesOf(repo: RepoFacts, answers: Answers): Choices {
     adopted: adoptable(repo, answers).map(({ language }) => ({
       language,
       kinds: listOf(answers[`kinds:${language}`]),
+      offers: listOf(answers[`offers:${language}`]),
     })),
     use: answers["use"] === "new" ? "new" : "existing",
     languages: listOf(answers["languages"]).filter(isLanguage),

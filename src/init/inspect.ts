@@ -122,6 +122,7 @@ export function inspect(target: string): RepoFacts {
     git,
     detected,
     sources: sources.length,
+    files,
     existing,
     recorded: recordedGates(dir),
     harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],

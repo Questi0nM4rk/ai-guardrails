@@ -185,8 +185,10 @@ no network: it writes the profile's configs and the gate selection.
 ### Requirement: An existing Go repository is asked its kinds
 
 When an existing repository has a `go.mod` that names its module, `init` SHALL ask the kinds
-(`kinds:go`) and write the `depguard` rules of the chosen kinds into `.golangci.json`, without the
-rule on test imports, because an existing repository's tests keep the modules they already use.
+(`kinds:go`) and recommend them from its files: a non-test `.go` file at the root recommends
+`library`, one under `cmd/` recommends `cli`, and neither recommends nothing. It SHALL then offer
+the Go offers that write only rules (`pure`), and write the `depguard` rules of the chosen kinds
+into `.golangci.json`.
 
 #### Scenario: An existing Go library gets its import rule
 
@@ -194,6 +196,27 @@ rule on test imports, because an existing repository's tests keep the modules th
   whose `go.mod` names a module, and a staged change then imports a third-party module in the
   library's code
 - **THEN** `check` SHALL exit 3 and name the `depguard` finding
+
+#### Scenario: The kinds are recommended from the files
+
+- **WHEN** `init questions` runs with `use` `existing` in a repository whose `go.mod` names a
+  module, with a non-test `.go` file at the root and no `cmd/`
+- **THEN** the question `kinds:go` SHALL recommend `["library"]`, and the question `offers:go`
+  SHALL offer `pure` once `kinds:go` holds `library`
+
+### Requirement: An existing Go repository's tests keep the modules its go.mod requires
+
+The `depguard` rule on an existing library's test imports SHALL allow the modules its `go.mod`
+requires when `init` runs, because its tests keep the modules they already use, and a module new to
+the `go.mod` is a decision.
+
+#### Scenario: A test keeps the modules the go.mod requires
+
+- **WHEN** an existing library whose `go.mod` requires `github.com/google/go-cmp` is set up with
+  `kinds:go` `["library"]`, and a staged change adds a test that imports `go-cmp`, then one that
+  imports a module the `go.mod` does not require
+- **THEN** the first `check` SHALL exit 0 and the second SHALL exit 3 and name the `depguard`
+  finding
 
 ### Requirement: A Go checker is judged by the side's own go.mod, and its version costs no network
 
