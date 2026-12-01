@@ -53,11 +53,16 @@ function ownHooks(repoRoot: string): { name: string; path: string; ours: boolean
   if (dir === null || !existsSync(dir)) {
     return [];
   }
+  // a symlink is a hook too: git runs its target
   return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && !entry.name.endsWith(".sample"))
+    .filter(
+      (entry) => (entry.isFile() || entry.isSymbolicLink()) && !entry.name.endsWith(".sample"),
+    )
     .map((entry) => {
       const path = join(dir, entry.name);
-      return { name: entry.name, path, ours: readFileSync(path, "utf8").includes(OLD_MARKER) };
+      const ours =
+        entry.isFile() && existsSync(path) && readFileSync(path, "utf8").includes(OLD_MARKER);
+      return { name: entry.name, path, ours };
     });
 }
 
@@ -102,13 +107,14 @@ export function pointGitAtHooks(repoRoot: string): PointResult {
         `${HOOKS_DIR} or delete it, then run init again`,
     };
   }
-  const old = ownHooks(repoRoot).filter((hook) => hook.ours);
-  for (const hook of old) {
-    rmSync(hook.path);
-  }
+  // git points at the project's hooks first, so a failed write leaves the old ones running
   const pointed = git(repoRoot, ["config", "core.hooksPath", HOOKS_DIR]);
   if (pointed.status !== 0) {
     return { status: "failed", detail: pointed.stderr.trim() };
+  }
+  const old = ownHooks(repoRoot).filter((hook) => hook.ours);
+  for (const hook of old) {
+    rmSync(hook.path);
   }
   return old.length === 0
     ? { status: "done" }

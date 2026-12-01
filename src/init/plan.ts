@@ -1,6 +1,7 @@
 // init, step two: the answers as a list of actions. Pure: it writes nothing, and the plan names
 // every file that will be on disk with its whole content.
 
+import { HOOKS_DIR } from "../engine/git-hooks.ts";
 import { mergeOf, type WantedFile, wantedFiles } from "./files.ts";
 import { choicesOf, owned } from "./questions.ts";
 import { inDependencyOrder } from "./runner.ts";
@@ -103,8 +104,18 @@ export function plan(repo: RepoFacts, answers: Answers): Action[] {
   const files = wantedFiles(repo, choices).map((file) =>
     fileAction(file, repo.existing[file.path], answers[`file:${file.path}`], owned(repo, file)),
   );
+  // git is pointed at .githooks only once its hook files are written
+  const hookFileIds = files
+    .filter((action) => "path" in action && action.path.startsWith(`${HOOKS_DIR}/`))
+    .map((action) => action.id);
   const hooks: Action[] = choices.gitHooks
-    ? [{ id: "git-hooks", kind: "git-hooks", dependsOn: repository.map((action) => action.id) }]
+    ? [
+        {
+          id: "git-hooks",
+          kind: "git-hooks",
+          dependsOn: [...repository.map((action) => action.id), ...hookFileIds],
+        },
+      ]
     : [];
   return inDependencyOrder([...repository, ...files, ...setup(repo, choices), ...hooks]);
 }

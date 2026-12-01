@@ -216,8 +216,11 @@ const DEFAULT_CONFIG: GatesConfig = {
   languages: [],
 };
 
+/** The gate selection's path, relative to the repository root. */
+export const GATES_FILE = ".qsm-stack/gates.json";
+
 function configPath(repoRoot: string): string {
-  return join(repoRoot, ".qsm-stack", "gates.json");
+  return join(repoRoot, GATES_FILE);
 }
 
 /** True when `repoRoot` has run `qsm-stack init` at least once: its own gates.json is on disk. */
@@ -302,12 +305,14 @@ function gatesOf(path: string, point: HookPoint, value: unknown): GateName[] {
  */
 export function readGatesConfig(repoRoot: string): GatesConfig {
   const path = configPath(repoRoot);
-  if (!existsSync(path)) {
-    return DEFAULT_CONFIG;
-  }
+  return existsSync(path) ? parseGatesConfig(path, readFileSync(path, "utf8")) : DEFAULT_CONFIG;
+}
+
+/** The gate selection `text` holds, read as `readGatesConfig` reads the file at `path`. */
+export function parseGatesConfig(path: string, text: string): GatesConfig {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(path, "utf8"));
+    parsed = JSON.parse(text);
   } catch (error) {
     throw failedConfig(path, "file", `is not valid JSON: ${messageOf(error)}`);
   }

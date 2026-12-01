@@ -12,3 +12,9 @@
       writes `"off": ["contract"]` and no run names `contract`.
 - [x] 1.3 `src/engine/compare.ts`: `better:` names each file whose count went down. Proof: a fix
       prints `golangci-lint: 1 -> 0; better: bad.go 1 -> 0`.
+- [x] 1.4 The review of 1.1 to 1.3: a symlinked hook in `.git/hooks` is foreign; git is pointed at
+      `.githooks` only after its hook files are written, and before the old hooks are removed; a
+      merged `gates.json` keeps init's layout. Proof: a symlinked hook is refused and kept; a file
+      at `.githooks` stops the hook action; a locked config keeps the old hook; a merged
+      `contract` skip passes `oxfmt --check`. Waived: `better:` names five paths and counts the
+      rest, as `worse:` does.

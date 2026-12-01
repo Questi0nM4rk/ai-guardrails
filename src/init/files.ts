@@ -2,7 +2,7 @@
 
 import { basename } from "node:path";
 import { hookFiles } from "../engine/git-hooks.ts";
-import { gatesConfigText } from "../engine/config.ts";
+import { GATES_FILE, gatesConfigText, parseGatesConfig } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
 import { GUARD_NAME, harnessFiles } from "./harness.ts";
@@ -72,7 +72,7 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     ),
     ...harnessFiles(choices.harnesses, repo.guard ?? GUARD_NAME),
     ...(choices.gates.includes("secrets") ? [{ path: ".gitleaks.toml", content: GITLEAKS }] : []),
-    { path: ".qsm-stack/gates.json", content: gates },
+    { path: GATES_FILE, content: gates },
     // the hooks are the project's files: written once, then its own to change
     ...(choices.gitHooks
       ? hookFiles().map((file) => ({ ...file, seed: true as const, executable: true as const }))
@@ -173,7 +173,10 @@ export function mergeOf(path: string, existing: string, wanted: string): string 
   }
   const merged = mergedObject(theirs, ours);
   // unchanged when nothing was added, so a second run rewrites nothing
-  return JSON.stringify(merged) === JSON.stringify(theirs)
-    ? existing
-    : `${JSON.stringify(merged, null, 2)}\n`;
+  if (JSON.stringify(merged) === JSON.stringify(theirs)) {
+    return existing;
+  }
+  const text = `${JSON.stringify(merged, null, 2)}\n`;
+  // the gate selection keeps the layout init writes it in, which its formatter keeps
+  return path === GATES_FILE ? gatesConfigText(parseGatesConfig(path, text)) : text;
 }
