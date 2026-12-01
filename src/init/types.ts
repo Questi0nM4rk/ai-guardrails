@@ -26,8 +26,9 @@ export interface RepoFacts {
   readonly sources: number;
   /** its own files, relative to `dir`: tracked and untracked but not ignored in a git repository */
   readonly files: readonly string[];
-  /** every file init could write that exists, by its path relative to `dir` */
-  readonly existing: Readonly<Record<string, string>>;
+  /** the text of the file at a path relative to `dir`, undefined when no file is there; read when
+   * first asked, because which paths init writes depends on the answers */
+  readonly existing: (path: string) => string | undefined;
   /** the gate selection an earlier init recorded */
   readonly recorded: GatesConfig | null;
   /** the harnesses whose directory this repository already has */

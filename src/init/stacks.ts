@@ -67,7 +67,7 @@ export interface Adopt {
   /** the files init writes for the kinds and offers chosen, or null when the repository holds no
    * project of this stack; init asks the kinds only where it is not */
   readonly files: (
-    existing: Readonly<Record<string, string>>,
+    existing: (path: string) => string | undefined,
     kinds: readonly string[],
     offers: readonly string[],
   ) => WantedFile[] | null;

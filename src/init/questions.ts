@@ -370,7 +370,7 @@ const MERGE = {
  * what happens to it is a question. */
 export function owned(repo: RepoFacts, file: { readonly seed?: true }): boolean {
   const setUp = Object.values(STACKS).some(
-    (stack) => stack.marker !== undefined && repo.existing[stack.marker] !== undefined,
+    (stack) => stack.marker !== undefined && repo.existing(stack.marker) !== undefined,
   );
   return file.seed === true && (repo.recorded !== null || setUp);
 }
@@ -378,7 +378,7 @@ export function owned(repo: RepoFacts, file: { readonly seed?: true }): boolean 
 /** One question per file init wants that exists with other content. */
 function fileQuestions(repo: RepoFacts, choices: Choices): Question[] {
   return wantedFiles(repo, choices).flatMap((file): Question[] => {
-    const existing = repo.existing[file.path];
+    const existing = repo.existing(file.path);
     if (existing === undefined || existing === file.content || owned(repo, file)) {
       return [];
     }
@@ -431,7 +431,7 @@ function asked(repo: RepoFacts, answers: Answers): Question[] {
  * qsm.json, existing or about to be written. */
 function contractQuestion(repo: RepoFacts, choices: Choices): Question[] {
   const binary =
-    repo.existing["qsm.json"] !== undefined ||
+    repo.existing("qsm.json") !== undefined ||
     wantedFiles(repo, choices).some((file) => file.path === "qsm.json");
   return binary
     ? [

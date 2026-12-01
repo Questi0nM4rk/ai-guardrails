@@ -48,13 +48,13 @@ function setup(repo: RepoFacts, choices: ReturnType<typeof choicesOf>): Action[]
     return [];
   }
   const files = wantedFiles(repo, choices).map((file) => `file:${file.path}`);
-  const recorded = stack.marker === undefined ? undefined : repo.existing[stack.marker];
+  const recorded = stack.marker === undefined ? undefined : repo.existing(stack.marker);
   const ran = new Set(recorded?.split("\n") ?? []);
   const all = stack.setup(created.project);
   const missing = all.filter(
     (command) =>
       !ran.has(command.argv.join(" ")) &&
-      (command.creates === undefined || repo.existing[command.creates] === undefined),
+      (command.creates === undefined || repo.existing(command.creates) === undefined),
   );
   const finish = all.at(-1);
   const commands =
@@ -102,7 +102,7 @@ export function plan(repo: RepoFacts, answers: Answers): Action[] {
   const choices = choicesOf(repo, answers);
   const repository: Action[] = repo.git ? [] : [{ id: "git-init", kind: "git-init" }];
   const files = wantedFiles(repo, choices).map((file) =>
-    fileAction(file, repo.existing[file.path], answers[`file:${file.path}`], owned(repo, file)),
+    fileAction(file, repo.existing(file.path), answers[`file:${file.path}`], owned(repo, file)),
   );
   // git is pointed at .githooks only once its hook files are written
   const hookFileIds = files

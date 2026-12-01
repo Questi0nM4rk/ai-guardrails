@@ -525,6 +525,12 @@ module path's last element without a `/vN`, and a `qsm.json`; the kind `library`
 the module root. The project SHALL build, and `qsm-stack check` SHALL
 pass on its first commit.
 
+#### Scenario: The build output is ignored, a command named dist is not
+
+- **WHEN** `init apply` creates a Go project of the kind `cli` with the module path
+  `example.com/dist`
+- **THEN** `.gitignore` SHALL ignore `/dist/` only, and `git add -A` SHALL stage `cmd/dist/`
+
 #### Scenario: The binary is named by the module
 
 - **WHEN** `init apply` creates a Go project of the kind `cli` with the module path
@@ -611,6 +617,23 @@ name the answer, never the patch of the local toolchain.
 - **WHEN** the go on `PATH` is go1.27.4 and `init questions` runs for a new Go project
 - **THEN** `version:go` SHALL recommend `1.27.0`, and the answer `1.26.0` SHALL make `go.mod` say
   `go 1.26.0`
+
+### Requirement: A module path Go cannot name the project by is usage
+
+`init` SHALL refuse, as `usage` naming `module:go`, a module path whose names Go cannot use: a
+library package named by a Go keyword or `main`, and a binary whose directory `go build ./...`
+skips (a name starting with `_` or `.`, or `testdata`) or that `go install` names otherwise (a
+name of the form `vN`).
+
+#### Scenario: A library named main is refused
+
+- **WHEN** `init apply` runs for a new Go library with the module path `example.com/main/v2`
+- **THEN** it SHALL exit 2, name `module:go`, and write no file
+
+#### Scenario: A command go skips is refused
+
+- **WHEN** `init apply` runs for a new Go CLI with the module path `example.com/_tool`
+- **THEN** it SHALL exit 2, name `module:go`, and write no file
 
 ### Requirement: Init asks for the module path and leaves an existing Go repository's files alone
 

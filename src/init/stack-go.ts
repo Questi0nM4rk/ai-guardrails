@@ -618,7 +618,7 @@ function files(project: Project): WantedFile[] {
     ...chosen(p).flatMap((offer) => offer.files(p)),
   ];
   return [
-    { path: ".gitignore", content: "dist/\ngo.work\ngo.work.sum\n" },
+    { path: ".gitignore", content: "/dist/\ngo.work\ngo.work.sum\n" },
     { path: ".gitattributes", content: "testdata/** -text\n" },
     ...(rules === null ? [] : [{ path: ".golangci.json", content: rules }]),
     ...seeds.map((file) => ({ ...file, seed: true as const })),
@@ -689,7 +689,7 @@ export const GO_STACK: Stack = {
   setup,
   adopt: {
     files: (existing, kinds, offers) => {
-      const gomod = existing["go.mod"] ?? "";
+      const gomod = existing("go.mod") ?? "";
       // the plain directive only, quoted or not: a block or an escape gets no rule rather than a
       // wrong one
       const module = /^\s*module\s+"?([\w.~/-]+)"?\s*(?:\/\/.*)?$/m.exec(gomod)?.[1];
@@ -709,11 +709,20 @@ export const GO_STACK: Stack = {
   },
   refuse: (project) => {
     const pkg = packageOf(project.module);
-    return project.kinds.includes("library") && GO_KEYWORDS.has(pkg)
-      ? [
-          `module:go: its last word gives the package name '${pkg}', a Go keyword; choose another path`,
-        ]
-      : [];
+    const bin = binaryOf(project.module);
+    return [
+      ...(project.kinds.includes("library") && (GO_KEYWORDS.has(pkg) || pkg === "main")
+        ? [
+            `module:go: its last word gives the package name '${pkg}', ${pkg === "main" ? "the package of a command" : "a Go keyword"}; choose another path`,
+          ]
+        : []),
+      // go build ./... skips these directories, and go install names a cmd/vN binary `cmd`
+      ...(project.kinds.includes("cli") && /^([_.]|testdata$|v\d+$)/.test(bin)
+        ? [
+            `module:go: its last word gives the command cmd/${bin}, which go build ./... skips or go install names otherwise; choose another path`,
+          ]
+        : []),
+    ];
   },
 };
 

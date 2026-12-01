@@ -1,5 +1,5 @@
-// What init reads from the directory before it asks anything: the one impure step in front of
-// the pure ones.
+// What init reads from the directory before it asks anything. A file's text is read once, when an
+// answer first needs it, because which paths init writes depends on the answers.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -13,11 +13,7 @@ import {
   languagesIn,
   readGatesConfig,
 } from "../engine/config.ts";
-import { hookFiles } from "../engine/git-hooks.ts";
-import { PROFILE_DATA } from "../engine/profiles-data.ts";
-import { GUARD_NAME, HARNESS_OPTIONS, harnessFiles } from "./harness.ts";
-import { KIT_DATA } from "./kit-data.ts";
-import { type Project, STACKS, type Stack } from "./stacks.ts";
+import { GUARD_NAME } from "./harness.ts";
 import type { RepoFacts } from "./types.ts";
 
 /** A directory tree nobody wrote by hand: never a project's own source. */
@@ -34,45 +30,6 @@ function ownFiles(dir: string, git: boolean): string[] {
   return [...new Glob("**/*").scanSync({ cwd: dir, dot: true, onlyFiles: true })]
     .filter((file) => !NOT_SOURCE.test(`${file}/`) && !NOT_SOURCE.test(file))
     .toSorted();
-}
-
-/** A project of `stack` with every kind and every offer chosen: the one that writes every file. */
-function everything(stack: Stack, name: string): Project {
-  return {
-    name,
-    module: name,
-    version: "",
-    kinds: stack.kinds.map((kind) => kind.id),
-    offers: stack.offers.map((offer) => offer.id),
-  };
-}
-
-/** Every path init could write, whatever the answers: the files whose presence is a question. */
-function candidatePaths(name: string): string[] {
-  const profiles = Object.values(PROFILE_DATA).flatMap((languages) =>
-    Object.values(languages).flatMap((files) => files.map((entry) => entry.file)),
-  );
-  return [
-    ...new Set([
-      ...Object.keys(KIT_DATA),
-      ...hookFiles().map((file) => file.path),
-      // every file a stack could write, with every kind and every offer chosen
-      ...Object.values(STACKS).flatMap((stack) => [
-        ...(stack.marker === undefined ? [] : [stack.marker]),
-        ...stack
-          .setup(everything(stack, name))
-          .flatMap((command) => (command.creates === undefined ? [] : [command.creates])),
-        ...stack.files(everything(stack, name)).map((file) => file.path),
-      ]),
-      ...profiles,
-      ...harnessFiles(
-        HARNESS_OPTIONS.map((option) => option.id),
-        GUARD_NAME,
-      ).map((file) => file.path),
-      ".gitleaks.toml",
-      ".qsm-stack/gates.json",
-    ]),
-  ];
 }
 
 /** The gate selection an earlier init recorded. A file that cannot be read as one is no record:
@@ -112,11 +69,15 @@ export function inspect(target: string): RepoFacts {
   const sources = files.filter((file) =>
     /\.(tsx?|jsx?|mjs|cjs|py|rs|cs|go|sh|bash|zsh|fish)$/.test(file),
   );
-  const existing = Object.fromEntries(
-    candidatePaths(name)
-      .filter((path) => existsSync(join(dir, path)))
-      .map((path) => [path, readFileSync(join(dir, path), "utf8")]),
-  );
+  const read = new Map<string, string | undefined>();
+  const existing = (path: string): string | undefined => {
+    if (!read.has(path)) {
+      const file = join(dir, path);
+      const isFile = statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+      read.set(path, isFile ? readFileSync(file, "utf8") : undefined);
+    }
+    return read.get(path);
+  };
   return {
     dir,
     name,
