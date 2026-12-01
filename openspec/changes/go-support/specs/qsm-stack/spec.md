@@ -265,8 +265,8 @@ version of `govulncheck` SHALL be read from its binary file (`go version -m`), b
 ### Requirement: A reference a checker cannot measure is a starting point
 
 When the reference tree, read from git, lacks a checker's own config (`ownConfig`, such as
-`.golangci.json`) or what the checker needs to apply (`appliesWhen`, such as `qsm.json` for
-`contract`), `check` SHALL treat that checker as having no reference: it says the shipped side's
+`.golangci.json`) or a file the tool cannot run without (`appliesWhen` with `startsWithout`, such as
+`qsm.json` for `contract` or `go.mod`), `check` SHALL treat that checker as having no reference: it says the shipped side's
 counts and finds nothing worse, as for a tree with no commit. Whether the judged side has a
 checker's config SHALL be read from that side's tree, never from the checkout on disk.
 

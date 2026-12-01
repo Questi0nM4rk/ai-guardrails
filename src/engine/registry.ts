@@ -286,9 +286,10 @@ interface Scoring {
   reportFile?: string;
   /**
    * Extra applicability probe beyond extension match, with the condition in words: a probe that
-   * answers no in silence reads the same as a checker that found nothing.
+   * answers no in silence reads the same as a checker that found nothing. `startsWithout`: the
+   * tool cannot run on a tree that lacks it, so a reference without it is a starting point.
    */
-  appliesWhen?: { needs: string; probe: (read: ReadFile) => boolean };
+  appliesWhen?: { needs: string; probe: (read: ReadFile) => boolean; startsWithout?: true };
 }
 
 /** The files a checker is handed, computed once per run (lib/compare.ts):
@@ -423,6 +424,7 @@ const GO_MODULE = {
   appliesWhen: {
     needs: "a go.mod at the repository root",
     probe: (read: ReadFile) => read("go.mod") !== null,
+    startsWithout: true,
   },
   unmet: goTooOld,
 } as const;
@@ -500,6 +502,7 @@ const SPECS: readonly CheckSpec[] = [
     appliesWhen: {
       needs: "a qsm.json at the repository root",
       probe: (read) => read("qsm.json") !== null,
+      startsWithout: true,
     },
   },
   {
@@ -588,6 +591,7 @@ const SPECS: readonly CheckSpec[] = [
         [".dependency-cruiser.js", ".dependency-cruiser.cjs", ".dependency-cruiser.json"].some(
           (config) => read(config) !== null,
         ),
+      startsWithout: true,
     },
   },
   {
@@ -1004,6 +1008,7 @@ const SPECS: readonly CheckSpec[] = [
     appliesWhen: {
       needs: "a Cargo.toml at the repository root",
       probe: (read) => read("Cargo.toml") !== null,
+      startsWithout: true,
     },
     args: () => ["clippy", "--message-format=json", "--quiet", "--", ...CLIPPY_LINTS],
     count: (stdout, _stderr, exitCode) => countClippy(stdout, exitCode),

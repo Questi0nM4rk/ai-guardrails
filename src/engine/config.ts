@@ -4,6 +4,7 @@ import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } fr
 import { basename, dirname, join, resolve } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
+import { isErrno } from "./errors.ts";
 import { git } from "./gitref.ts";
 import { arrayOf, recordOf } from "./json.ts";
 import { isTestFile } from "./test-files.ts";
@@ -70,6 +71,19 @@ function shebangExtension(line: string): string | null {
   return INTERPRETER_EXTENSION[normalised] ?? null;
 }
 
+/** Whether `path` is a symlink; a path under a file (a deleted directory where a file now is)
+ * does not exist, as one with no entry does not. */
+function isSymlink(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  } catch (error) {
+    if (isErrno(error) && error.code === "ENOTDIR") {
+      return false;
+    }
+    throw error;
+  }
+}
+
 /**
  * The paths in `files` (relative to `root`) matching one of `extensions`: by suffix, by a base
  * name `names` matches, plus an extensionless file whose shebang names a covered interpreter.
@@ -83,7 +97,7 @@ export function matchingFiles(
   return files.filter((file) => {
     // A tracked symlink is no source of its own: its target is matched under its own path, and
     // a checker handed the link (semgrep) refuses it as a scan root.
-    if (lstatSync(join(root, file), { throwIfNoEntry: false })?.isSymbolicLink() === true) {
+    if (isSymlink(join(root, file))) {
       return false;
     }
     if (extensions.some((suffix) => file.endsWith(suffix))) {

@@ -91,6 +91,11 @@ Each line ends in working code and names its proof. Order is dependency order.
 
 ## 11. Setup and let go
 
+- [x] 10.2 The review of 10.1: only a file the tool cannot run without (`startsWithout`) makes a
+      reference a starting point, so `bun-check` still measures a reference without
+      `tsconfig.json`; a directory at a config path is no config; a path under a file is absent.
+      Proof: a directory `.golangci.json` at `HEAD` replaced by the config gives `check` 0.
+
 - [x] 11.1 `src/init/stack-go.ts`: a kind writes no rule; the offer `imports` writes the library's
       import rules, `pure` its deny list (lax without `imports`); the kit rule is gone. Proof: a new
       project with no offer has no `depguard`; with `imports` a library's third-party import is

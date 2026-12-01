@@ -1,7 +1,7 @@
 // Every checker compares a reference tree against the tree being shipped, and passes only when the
 // second is no worse.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -90,8 +90,9 @@ function withSide<T>(root: string, side: TreeSide, fn: (side: Side) => Promise<T
 /** The reader of the side a run judges: a staged or a pushed go.mod decides, not the checkout's. */
 function sideReader(root: string, side: TreeSide): ReadFile {
   const at = side.kind === "index" ? ":" : `${side.sha}:`;
+  // a blob only: a directory at the path is no file
   return (path) => {
-    const shown = git(root, ["show", `${at}${path}`]);
+    const shown = git(root, ["cat-file", "blob", `${at}${path}`]);
     return shown.status === 0 ? shown.stdout : null;
   };
 }
@@ -100,7 +101,9 @@ function sideReader(root: string, side: TreeSide): ReadFile {
 function fileReader(root: string): ReadFile {
   return (path) => {
     const file = join(root, path);
-    return existsSync(file) ? readFileSync(file, "utf8") : null;
+    return statSync(file, { throwIfNoEntry: false })?.isFile() === true
+      ? readFileSync(file, "utf8")
+      : null;
   };
 }
 
@@ -1114,7 +1117,7 @@ function scoredASide(use: StoreUse | undefined): boolean {
 }
 
 /** The checkers that have nothing to measure on the reference: its own tree lacks their own
- * config, or what they need to apply. The change that adds it is the first one they measure. */
+ * config, or what they cannot run without. The change that adds it is the first one they measure. */
 function unreferenced(
   selected: readonly CheckSpec[],
   root: string,
@@ -1129,7 +1132,7 @@ function unreferenced(
       .filter(
         (spec) =>
           (spec.ownConfig !== undefined && read(spec.ownConfig) === null) ||
-          (spec.appliesWhen !== undefined && !spec.appliesWhen.probe(read)),
+          (spec.appliesWhen?.startsWithout === true && !spec.appliesWhen.probe(read)),
       )
       .map((spec) => spec.name),
   );
