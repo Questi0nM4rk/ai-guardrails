@@ -80,3 +80,9 @@ Each line ends in working code and names its proof. Order is dependency order.
 - [x] 9.3 The re-check of 9.2: an existing CLI without a library gets no depguard rule, a quoted
       version is not read, a directory is no file. Proof: an existing CLI imports its own
       `internal/` package at `check` 0; `"\x761.0.0"` keeps its module allowed.
+
+## 10. The shell-ast rewrite on its real tree
+
+- [x] 10.1 `src/engine/compare.ts`: a reference without a checker's own config is a starting point.
+      Proof: init's config and a new Go file staged over a `HEAD` with Go code and no
+      `.golangci.json` give `check` 0 at pre-commit and pre-push; a later `os` import is worse.

@@ -626,15 +626,20 @@ async function evalChecker({
   timeoutMs,
   renames,
 }: Evaluation): Promise<CheckerResult> {
+  // a reference without the checker's own config is a starting point, as a tree with no commit
+  // is: the change that adds the config is measured by it for the first time
+  const reference =
+    before !== null &&
+    (spec.ownConfig === undefined || existsSync(join(before.root, spec.ownConfig)));
   const previousPromise: Promise<Score> =
-    before === null || spec.absolute === true
+    !reference || spec.absolute === true
       ? Promise.resolve({ tally: EMPTY_TALLY, output: "" })
       : score(spec, before, timeoutMs);
   const [current, previous] = await Promise.all([score(spec, after, timeoutMs), previousPromise]);
   if (!("tally" in current && "tally" in previous)) {
     return unscored(spec.name, current, previous, timeoutMs);
   }
-  return compared(spec.name, previous, current, renames, before !== null || spec.absolute === true);
+  return compared(spec.name, previous, current, renames, reference || spec.absolute === true);
 }
 
 /** Both sides scored: the ratchet's rule over their tallies. */

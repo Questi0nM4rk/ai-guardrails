@@ -230,6 +230,20 @@ version of `govulncheck` SHALL be read from its binary file (`go version -m`), b
 - **WHEN** the staged `go.mod` says `go 1.99.0` and the checkout's file says `go 1.26.0`
 - **THEN** `check` SHALL exit 4 and name `go 1.99.0`
 
+### Requirement: A reference without a checker's own config is a starting point
+
+When a checker names its own config file (`ownConfig`, such as `.golangci.json`) and the reference
+side lacks it, `check` SHALL treat that checker as having no reference: it says the shipped side's
+counts and finds nothing worse, as for a tree with no commit, because the change that adds the
+config is the first one measured by it.
+
+#### Scenario: init's config and new code in one commit
+
+- **WHEN** `HEAD` holds Go code and no `.golangci.json`, and the staged tree adds the config `init`
+  wrote together with a new Go file
+- **THEN** `check` SHALL exit 0 and name `golangci-lint: 0 -> <count>`, and after that commit a new
+  finding SHALL be worse
+
 ### Requirement: One guard serves every project
 
 qsm-stack SHALL build one guard binary, `qsm-stack-guard`, from its one rule file with the profile
