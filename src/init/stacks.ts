@@ -23,7 +23,7 @@ export interface Offer extends Choice {
 
 /** What the answers say about the new project. */
 export interface Project {
-  /** the directory's name: the binary's and the package's */
+  /** the directory's name: the binary's and the package's, unless the stack asks a module path */
   readonly name: string;
   /** the module path, for a stack that asks it; the name otherwise */
   readonly module: string;

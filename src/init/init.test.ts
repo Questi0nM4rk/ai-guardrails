@@ -63,7 +63,7 @@ test("an answer outside its question's options is refused by its id", () => {
   ]);
 
   expect(run.exit).toBe(2);
-  expect(run.stderr).toContain("profile: must be one of general, strict");
+  expect(run.stderr).toContain("profile: must be one string, one of general, strict");
   expect(readdirSync(dir)).toEqual([]);
 });
 
@@ -90,10 +90,12 @@ test("a new project is written, and a second run changes nothing", () => {
     spawnSync("git", ["-C", dir, "config", "core.hooksPath"], { encoding: "utf8" }).stdout,
   ).toBe(".githooks\n");
   expect(second.exit).toBe(0);
+  // a note says what the person still has to do; it is no action
   const statuses = second.stdout
     .trim()
     .split("\n")
-    .map((line) => line.split(/\s+/)[0]);
+    .map((line) => line.split(/\s+/)[0])
+    .filter((status) => status !== "note");
   expect(new Set(statuses)).toEqual(new Set(["unchanged"]));
 });
 

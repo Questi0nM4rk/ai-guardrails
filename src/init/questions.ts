@@ -504,7 +504,8 @@ function wrongTogether(repo: RepoFacts, answers: Answers): string[] {
       : []),
     ...(noKind ? [`${kindsId}: pick at least one`] : []),
     ...refusals(repo, answers),
-    ...(isProjectName(repo.name)
+    // a stack that asks a module path names its binary by the module, not by the directory
+    ...(created?.stack.asksModule === true || isProjectName(repo.name)
       ? []
       : [
           `use: a new project is named after its directory, and '${repo.name}' cannot be a package and binary name (lower case letters, digits, '.', '_', '-'); rename the directory`,
@@ -538,12 +539,14 @@ function isSettledDecision(repo: RepoFacts, answers: Answers, id: string): boole
 
 /** What is wrong with the answers given, one line each: a value that is not one of its
  * question's options, answers that contradict each other, and, once no question is open, an id
- * no question has. While a question is open an unknown id is not judged: a later question exists
- * only after the earlier answers. */
+ * no question has. While a question is open or an answer is wrong an unknown id is not judged: a
+ * later question exists only after the earlier answers. */
 export function wrongAnswers(repo: RepoFacts, answers: Answers): string[] {
   const applying = asked(repo, answers);
   const byId = new Map(applying.map((question) => [question.id, question]));
-  const complete = applying.every((question) => Object.hasOwn(answers, question.id));
+  const complete = applying.every(
+    (question) => Object.hasOwn(answers, question.id) && isValid(question, answers[question.id]),
+  );
   const each = Object.entries(answers).flatMap(([id, answer]) => {
     const question = byId.get(id);
     if (question === undefined) {
@@ -555,11 +558,16 @@ export function wrongAnswers(repo: RepoFacts, answers: Answers): string[] {
       return [];
     }
     const ids = question.options.map((option) => option.id).join(", ");
-    return [
-      question.kind === "one"
-        ? `${id}: must be one of ${ids}`
-        : `${id}: must be a list holding only ${ids}`,
-    ];
+    switch (question.kind) {
+      case "one":
+        return [`${id}: must be one string, one of ${ids}`];
+      case "text":
+        return [`${id}: must be one string without spaces`];
+      case "many":
+        return [`${id}: must be a list holding only ${ids}, each once`];
+      default:
+        throw new Error(`question ${id} has no known kind`);
+    }
   });
   return [...each, ...wrongTogether(repo, answers)];
 }

@@ -7,10 +7,19 @@ import type { WantedFile } from "./files.ts";
 import { GO_KIT } from "./kit-data.ts";
 import type { Command, Offer, Project, Stack } from "./stacks.ts";
 
-/** The package name of the module's root: the last word of its path, letters and digits only. */
+/** The binary's name, as `go install` gives it: the module path's last element, a major version
+ * suffix such as `/v2` skipped. */
+function binaryOf(module: string): string {
+  const parts = module.split("/");
+  const last = parts.at(-1) ?? module;
+  return parts.length > 1 && /^v\d+$/.test(last) ? (parts.at(-2) ?? last) : last;
+}
+
+/** The package name of the module's root: the binary's name, letters and digits only. */
 function packageOf(module: string): string {
-  const last = module.split("/").at(-1) ?? module;
-  const name = last.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+  const name = binaryOf(module)
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]/g, "");
   return /^[a-z]/.test(name) ? name : `pkg${name}`;
 }
 
@@ -575,6 +584,7 @@ and govulncheck. \`qsm-stack check --at pre-push\` runs what a push runs.
 function goProject(project: Project): GoProject {
   return {
     ...project,
+    name: binaryOf(project.module),
     pkg: packageOf(project.module),
     library: project.kinds.includes("library"),
     cli: project.kinds.includes("cli"),

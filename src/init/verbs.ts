@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { flagArg, type Handler, optionalString, processIo, readStdin } from "../../lib/cli-base.ts";
-import { fail, isRecord, messageOf, type Outcome, ok } from "../../lib/outcome.ts";
+import { fail, isRecord, messageOf, type Outcome, ok, onPath } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { ask, askScripted, keysOf } from "../../lib/tui.ts";
 import { apply } from "./apply.ts";
@@ -91,7 +91,12 @@ function applyAnswers(repo: RepoFacts, answers: Answers): Outcome {
   }
   const results = apply(repo.dir, plan(repo, answers));
   // what a chosen harness leaves to the person is said here, once, after the results
-  const notes = harnessNotes(choicesOf(repo, answers).harnesses, repo.guard ?? GUARD_NAME);
+  const notes = [
+    ...harnessNotes(choicesOf(repo, answers).harnesses, repo.guard ?? GUARD_NAME),
+    ...(onPath("qsm-stack")
+      ? []
+      : ["qsm-stack is not on PATH: the git hooks and the checks call it by that name"]),
+  ];
   const text = [...results.map(describe), ...notes.map((note) => `note      ${note}`)].join("\n");
   return results.some((result) => result.status === "failed")
     ? fail("failed", text, {

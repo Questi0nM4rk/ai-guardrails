@@ -338,6 +338,16 @@ commit and on an unchanged tree after it.
   committed
 - **THEN** `qsm-stack check` SHALL exit 0 there
 
+### Requirement: Init names a qsm-stack it cannot find on PATH
+
+The hooks and the checks call `qsm-stack` by that name, so when none is on `PATH` what
+`init apply` prints SHALL say so.
+
+#### Scenario: A qsm-stack off PATH is named
+
+- **WHEN** `init apply` runs by an absolute path and no `qsm-stack` is on `PATH`
+- **THEN** it SHALL print a `note` line that names `qsm-stack` and `PATH`
+
 ### Requirement: Harness wiring is one named file per chosen harness
 
 Harness wiring SHALL live in one named file per harness, SHALL name the installed
@@ -510,8 +520,16 @@ tools, `init apply` prints the command that runs it, and the project runs it.
 
 For a new Go project `init apply` SHALL run `go mod init` with the module path, write the files of
 the chosen kinds and offers, put each chosen tool into `tools/go.mod` and never into `go.mod`, and
-finish with `go mod tidy`. The kind `cli` gets `cmd/<name>/` with the Go kit and a `qsm.json`; the
-kind `library` gets a package at the module root. The project SHALL build, and `qsm-stack check` SHALL pass on its first commit.
+finish with `go mod tidy`. The kind `cli` gets the Go kit in `cmd/<name>/`, named by the
+module path's last element without a `/vN`, and a `qsm.json`; the kind `library` gets a package at
+the module root. The project SHALL build, and `qsm-stack check` SHALL
+pass on its first commit.
+
+#### Scenario: The binary is named by the module
+
+- **WHEN** `init apply` creates a Go project of the kind `cli` with the module path
+  `example.com/hook-kit/v2` in a directory named `go-try`
+- **THEN** it SHALL write `cmd/hook-kit/`, and `qsm.json` SHALL declare the binary `hook-kit`
 
 #### Scenario: A new Go project of both kinds passes
 
@@ -776,12 +794,19 @@ exists with other content: `keep`, `replace`, or `merge` where the file has a de
 
 A missing answer SHALL be a `usage` outcome naming the question ids and SHALL never be a default. An
 answer outside its question's options is `usage` too, and so is an id no question has, once no
-question is open.
+question is open. The message of a wrong answer SHALL name the shape its question's kind takes:
+one string for `one` and `text`, a list for `many`.
 
 #### Scenario: A missing answer is named, not defaulted
 
 - **WHEN** `init apply --answers a.json` runs and `a.json` lacks the answer `profile`
 - **THEN** it SHALL exit 2, the message SHALL hold `profile`, and no file SHALL have changed
+
+#### Scenario: A wrong shape is named
+
+- **WHEN** `init apply` runs with `use` answered `["new"]`
+- **THEN** it SHALL exit 2 and the message SHALL hold `use: must be one string, one of new,
+  existing`
 
 ### Requirement: The git hooks are files of the project
 
