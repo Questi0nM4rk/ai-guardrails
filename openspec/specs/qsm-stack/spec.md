@@ -620,10 +620,11 @@ name the answer, never the patch of the local toolchain.
 
 ### Requirement: A module path Go cannot name the project by is usage
 
-`init` SHALL refuse, as `usage` naming `module:go`, a module path whose names Go cannot use: a
-library package named by a Go keyword or `main`, and a binary whose directory `go build ./...`
-skips (a name starting with `_` or `.`, or `testdata`) or that `go install` names otherwise (a
-name of the form `vN`).
+`init` SHALL refuse, as `usage` naming `module:go`, a module path Go refuses (one ending in `/v0`,
+`/v1` or a `vN` with a leading zero) or whose names Go cannot use: a library package named by a Go
+keyword or `main`, and a binary in a directory `go build ./...` skips or cannot import from (a
+name starting with `_` or `.`, `testdata`, `vendor`) or that `go install` names otherwise (`v2`
+and up).
 
 #### Scenario: A library named main is refused
 
@@ -812,6 +813,18 @@ exists with other content: `keep`, `replace`, or `merge` where the file has a de
 - **WHEN** the directory holds a `package.json` that differs from the one `init` would write
 - **THEN** `init questions` SHALL hold a question `file:package.json` with the options `keep`,
   `replace` and `merge`
+
+### Requirement: Init writes a file only where no other kind of entry stands
+
+Where `init` would write a file and a directory, a symlink or any entry that is no regular file
+stands, `init questions` and `init apply` SHALL end `usage` naming the path, before anything is
+written.
+
+#### Scenario: A symlink at a written path stops init
+
+- **WHEN** `cmd/tool/main.go` is a symlink and `init apply` would write that path
+- **THEN** it SHALL exit 2, name `cmd/tool/main.go`, and write nothing, the symlink's target
+  included
 
 ### Requirement: An answer init cannot use is usage
 

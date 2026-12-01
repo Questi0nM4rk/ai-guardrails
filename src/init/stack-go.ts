@@ -7,12 +7,18 @@ import type { WantedFile } from "./files.ts";
 import { GO_KIT } from "./kit-data.ts";
 import type { Command, Offer, Project, Stack } from "./stacks.ts";
 
+/** A major version element as Go reads one: `v2` and up, no leading zero. */
+const MAJOR = /^v(?:[2-9]|[1-9]\d+)$/;
+
+/** A last element Go refuses in a module path: `v0`, `v1`, or a version with a leading zero. */
+const NOT_MAJOR = /^v(?:0\d*|1)$/;
+
 /** The binary's name, as `go install` gives it: the module path's last element, a major version
  * suffix such as `/v2` skipped. */
 function binaryOf(module: string): string {
   const parts = module.split("/");
   const last = parts.at(-1) ?? module;
-  return parts.length > 1 && /^v\d+$/.test(last) ? (parts.at(-2) ?? last) : last;
+  return parts.length > 1 && MAJOR.test(last) ? (parts.at(-2) ?? last) : last;
 }
 
 /** The package name of the module's root: the binary's name, letters and digits only. */
@@ -618,7 +624,7 @@ function files(project: Project): WantedFile[] {
     ...chosen(p).flatMap((offer) => offer.files(p)),
   ];
   return [
-    { path: ".gitignore", content: "/dist/\ngo.work\ngo.work.sum\n" },
+    { path: ".gitignore", content: "/dist/\n/go.work\n/go.work.sum\n" },
     { path: ".gitattributes", content: "testdata/** -text\n" },
     ...(rules === null ? [] : [{ path: ".golangci.json", content: rules }]),
     ...seeds.map((file) => ({ ...file, seed: true as const })),
@@ -710,16 +716,24 @@ export const GO_STACK: Stack = {
   refuse: (project) => {
     const pkg = packageOf(project.module);
     const bin = binaryOf(project.module);
+    const parts = project.module.split("/");
     return [
+      ...(parts.length > 1 && NOT_MAJOR.test(parts.at(-1) ?? "")
+        ? [
+            `module:go: Go refuses a module path ending in /${parts.at(-1)}: a major version suffix is v2 or more, without a leading zero`,
+          ]
+        : []),
       ...(project.kinds.includes("library") && (GO_KEYWORDS.has(pkg) || pkg === "main")
         ? [
             `module:go: its last word gives the package name '${pkg}', ${pkg === "main" ? "the package of a command" : "a Go keyword"}; choose another path`,
           ]
         : []),
-      // go build ./... skips these directories, and go install names a cmd/vN binary `cmd`
-      ...(project.kinds.includes("cli") && /^([_.]|testdata$|v\d+$)/.test(bin)
+      // go build ./... skips these directories, a package under vendor/ cannot import the kit, and
+      // go install names a cmd/v2 binary `cmd`
+      ...(project.kinds.includes("cli") &&
+      (/^([_.]|(testdata|vendor)$)/.test(bin) || MAJOR.test(bin))
         ? [
-            `module:go: its last word gives the command cmd/${bin}, which go build ./... skips or go install names otherwise; choose another path`,
+            `module:go: its last word gives the command cmd/${bin}, which go build ./... skips, cannot build or go install names otherwise; choose another path`,
           ]
         : []),
     ];

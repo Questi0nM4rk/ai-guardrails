@@ -2,7 +2,7 @@
 // answer first needs it, because which paths init writes depends on the answers.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Glob } from "bun";
 import { QsmError } from "../../lib/qsm-error.ts";
@@ -73,8 +73,20 @@ export function inspect(target: string): RepoFacts {
   const existing = (path: string): string | undefined => {
     if (!read.has(path)) {
       const file = join(dir, path);
-      const isFile = statSync(file, { throwIfNoEntry: false })?.isFile() === true;
-      read.set(path, isFile ? readFileSync(file, "utf8") : undefined);
+      // never followed: a write through a symlink would land outside the project
+      const entry = lstatSync(file, { throwIfNoEntry: false });
+      if (entry !== undefined && !entry.isFile()) {
+        const what = entry.isDirectory()
+          ? "a directory"
+          : entry.isSymbolicLink()
+            ? "a symlink"
+            : "no regular file";
+        throw new QsmError(
+          "usage",
+          `${path}: init writes a file there, and ${what} stands there; move it, then run init again`,
+        );
+      }
+      read.set(path, entry === undefined ? undefined : readFileSync(file, "utf8"));
     }
     return read.get(path);
   };
