@@ -2,7 +2,7 @@
 
 import { basename } from "node:path";
 import { hookFiles } from "../engine/git-hooks.ts";
-import { GATES_FILE, gatesConfigText, parseGatesConfig } from "../engine/config.ts";
+import { GATES_FILE, gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
 import { GUARD_NAME, harnessFiles } from "./harness.ts";
@@ -100,6 +100,40 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
   }));
 }
 
+/** The widest line the formatter keeps an array on (oxfmt's default, measured). */
+const LINE_WIDTH = 100;
+
+const isScalar = (value: unknown): boolean => value === null || typeof value !== "object";
+
+/**
+ * `value` as JSON in the layout oxfmt keeps, so a merged file is no formatting finding: an object
+ * one key a line, an array of scalars on its line while that fits, any other array one item a
+ * line. `lead` is what stands before the value on its line, `indent` that line's indent.
+ */
+function jsonText(value: unknown, indent: string, lead: string): string {
+  const inner = `${indent}  `;
+  if (Array.isArray(value)) {
+    const flat = `[${value.map((one) => JSON.stringify(one)).join(", ")}]`;
+    if (value.every(isScalar) && `${indent}${lead}${flat},`.length <= LINE_WIDTH) {
+      return flat;
+    }
+    const items = value.map((one) => `${inner}${jsonText(one, inner, "")}`);
+    return `[\n${items.join(",\n")}\n${indent}]`;
+  }
+  if (isRecord(value)) {
+    const entries = Object.entries(value);
+    if (entries.length === 0) {
+      return "{}";
+    }
+    const lines = entries.map(([key, one]) => {
+      const head = `${JSON.stringify(key)}: `;
+      return `${inner}${head}${jsonText(one, inner, head)}`;
+    });
+    return `{\n${lines.join(",\n")}\n${indent}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -176,7 +210,5 @@ export function mergeOf(path: string, existing: string, wanted: string): string 
   if (JSON.stringify(merged) === JSON.stringify(theirs)) {
     return existing;
   }
-  const text = `${JSON.stringify(merged, null, 2)}\n`;
-  // the gate selection keeps the layout init writes it in, which its formatter keeps
-  return path === GATES_FILE ? gatesConfigText(parseGatesConfig(path, text)) : text;
+  return `${jsonText(merged, "", "")}\n`;
 }

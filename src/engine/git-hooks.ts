@@ -3,7 +3,7 @@
 // git's own hooks directory would stop running once git looks elsewhere, so pointing git at
 // .githooks refuses while one is there, and names it.
 
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { git } from "./gitref.ts";
 import { HOOK_POINTS, type HookPoint } from "./registry.ts";
@@ -87,10 +87,7 @@ export interface PointResult {
 export function pointGitAtHooks(repoRoot: string): PointResult {
   const set = git(repoRoot, ["config", "--get", "core.hooksPath"]);
   const current = set.status === 0 ? set.stdout.trim() : null;
-  if (current === HOOKS_DIR) {
-    return { status: "unchanged" };
-  }
-  if (current !== null) {
+  if (current !== null && current !== HOOKS_DIR) {
     return {
       status: "failed",
       detail:
@@ -98,7 +95,20 @@ export function pointGitAtHooks(repoRoot: string): PointResult {
         "run git config --unset core.hooksPath, then run init again",
     };
   }
-  const foreign = foreignHooks(repoRoot);
+  // git ignores a hook that is not executable, and then the gate never runs
+  const idle = hookFiles()
+    .map((file) => file.path)
+    .filter((path) => {
+      const mode = statSync(join(repoRoot, path), { throwIfNoEntry: false })?.mode ?? 0;
+      return (mode & 0o111) === 0;
+    });
+  if (idle.length > 0) {
+    return {
+      status: "failed",
+      detail: `${idle.join(", ")} is not executable, so git would not run it: chmod +x it, then run init again`,
+    };
+  }
+  const foreign = current === null ? foreignHooks(repoRoot) : [];
   if (foreign.length > 0) {
     return {
       status: "failed",
@@ -108,18 +118,22 @@ export function pointGitAtHooks(repoRoot: string): PointResult {
     };
   }
   // git points at the project's hooks first, so a failed write leaves the old ones running
-  const pointed = git(repoRoot, ["config", "core.hooksPath", HOOKS_DIR]);
-  if (pointed.status !== 0) {
-    return { status: "failed", detail: pointed.stderr.trim() };
+  if (current === null) {
+    const pointed = git(repoRoot, ["config", "core.hooksPath", HOOKS_DIR]);
+    if (pointed.status !== 0) {
+      return { status: "failed", detail: pointed.stderr.trim() };
+    }
   }
+  // removed on every run, so a run cut short before this is finished by the next
   const old = ownHooks(repoRoot).filter((hook) => hook.ours);
   for (const hook of old) {
     rmSync(hook.path);
   }
-  return old.length === 0
-    ? { status: "done" }
-    : {
-        status: "done",
-        detail: `removed the hooks an earlier qsm-stack wrote: ${old.map((hook) => hook.path).join(", ")}`,
-      };
+  if (old.length === 0) {
+    return { status: current === null ? "done" : "unchanged" };
+  }
+  return {
+    status: "done",
+    detail: `removed the hooks an earlier qsm-stack wrote: ${old.map((hook) => hook.path).join(", ")}`,
+  };
 }
