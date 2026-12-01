@@ -390,7 +390,7 @@ writeFileSync(
     gates: ["checks"],
     "git-hooks": "skip",
     harnesses: [],
-    // shell-ast's processor is a library: its code gets the library's import rule
+    // a library with no rule offer chosen: init writes it no rule
     "kinds:go": ["library"],
     "offers:go": [],
   }),

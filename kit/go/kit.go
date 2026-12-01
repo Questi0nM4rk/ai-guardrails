@@ -59,17 +59,22 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 // Flag is one --name flag of a verb. A flag that Takes a value reads it from --name=value or from
-// the next word; any other flag is true when given.
+// the next word; any other flag is true when given. A flag that Repeats, as qsm.json's repeatable,
+// collects every value in Call.Lists; any other flag given twice is a usage error.
 type Flag struct {
-	Name  string
-	Help  string
-	Takes bool
+	Name    string
+	Help    string
+	Takes   bool
+	Repeats bool
 }
 
-// Call is what a verb is handed: the value of each flag given, by name, and the words left over.
+// Call is what a verb is handed: the value of each flag given once, by name, every value of each
+// flag that Repeats, the words left over, and the standard input the binary was given.
 type Call struct {
 	Flags map[string]string
+	Lists map[string][]string
 	Words []string
+	Stdin io.Reader
 }
 
 // Verb is one verb of the binary, as qsm.json declares it. A verb that takes no Words refuses a
@@ -91,10 +96,10 @@ type envelope struct {
 	Data     map[string]any `json:"data"`
 }
 
-// Run parses argv, the arguments after the binary's name, runs the one verb they name, writes its
-// one result, and returns the exit code. main passes the code to os.Exit, after every write has
-// returned. With --json the result is one line of JSON on stdout.
-func Run(bin string, verbs []Verb, argv []string, stdout, stderr io.Writer) int {
+// Run parses argv, the arguments after the binary's name, runs the one verb they name with stdin,
+// writes its one result, and returns the exit code. main passes the code to os.Exit, after every
+// write has returned. With --json the result is one line of JSON on stdout.
+func Run(bin string, verbs []Verb, argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	asJSON := false
 	words := make([]string, 0, len(argv))
 	for _, word := range argv {
@@ -104,7 +109,7 @@ func Run(bin string, verbs []Verb, argv []string, stdout, stderr io.Writer) int 
 		}
 		words = append(words, word)
 	}
-	result := checked(dispatch(bin, verbs, words, stderr))
+	result := checked(dispatch(bin, verbs, words, stdin, stderr))
 	write := writeText
 	if asJSON {
 		write = writeJSON
@@ -131,7 +136,7 @@ func checked(result Result) Result {
 	return result
 }
 
-func dispatch(bin string, verbs []Verb, words []string, stderr io.Writer) Result {
+func dispatch(bin string, verbs []Verb, words []string, stdin io.Reader, stderr io.Writer) Result {
 	usage := func(message, help, call string) Result {
 		// the help goes to stderr in both modes, so a person sees what the call should be
 		if _, err := io.WriteString(stderr, "usage: "+message+"\n\n"+help); err != nil {
@@ -156,6 +161,7 @@ func dispatch(bin string, verbs []Verb, words []string, stderr io.Writer) Result
 	if err != nil {
 		return usage(err.Error(), verbHelp(bin, verb), bin+" "+verb.Name)
 	}
+	call.Stdin = stdin
 	result, err := verb.Run(call)
 	var known *Error
 	if errors.As(err, &known) && known.Code == Usage {
@@ -182,7 +188,7 @@ var errHelp = errors.New("help asked")
 // parse reads the words after the verb by its flags: an unknown flag, a flag that takes a value
 // and has none, and a value given to a flag that takes none are each refused.
 func parse(verb Verb, words []string) (Call, error) {
-	call := Call{Flags: map[string]string{}, Words: []string{}}
+	call := Call{Flags: map[string]string{}, Lists: map[string][]string{}, Words: []string{}}
 	for at := 0; at < len(words); at++ {
 		word := words[at]
 		if word == "--" {
@@ -196,7 +202,7 @@ func parse(verb Verb, words []string) (Call, error) {
 		if word == "--help" {
 			return Call{}, errHelp
 		}
-		used, err := takeFlag(verb, words[at:], call.Flags)
+		used, err := takeFlag(verb, words[at:], &call)
 		if err != nil {
 			return Call{}, err
 		}
@@ -208,27 +214,33 @@ func parse(verb Verb, words []string) (Call, error) {
 	return call, nil
 }
 
-// takeFlag reads the flag that words starts with into flags, and returns how many words it used.
-func takeFlag(verb Verb, words []string, flags map[string]string) (int, error) {
+// takeFlag reads the flag that words starts with into call, and returns how many words it used.
+func takeFlag(verb Verb, words []string, call *Call) (int, error) {
 	name, value, hasValue := strings.Cut(strings.TrimPrefix(words[0], "--"), "=")
 	flag, known := flagOf(verb, name)
+	used := 1
 	switch {
 	case !known:
 		return 0, errors.New("unknown flag --" + name + " for " + verb.Name)
 	case flag.Takes && hasValue:
-		flags[name] = value
-		return 1, nil
 	case flag.Takes && len(words) > 1:
-		flags[name] = words[1]
-		return 2, nil
+		value, used = words[1], 2
 	case flag.Takes:
 		return 0, errors.New("--" + name + " needs a value")
 	case hasValue:
 		return 0, errors.New("--" + name + " takes no value")
 	default:
-		flags[name] = "true"
-		return 1, nil
+		value = "true"
 	}
+	if flag.Repeats {
+		call.Lists[name] = append(call.Lists[name], value)
+		return used, nil
+	}
+	if _, given := call.Flags[name]; given {
+		return 0, errors.New("--" + name + " was given twice, and takes one value")
+	}
+	call.Flags[name] = value
+	return used, nil
 }
 
 func flagOf(verb Verb, name string) (Flag, bool) {

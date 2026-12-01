@@ -112,9 +112,8 @@ tools, `init apply` prints the command that runs it, and the project runs it.
 
 For a new Go project `init apply` SHALL run `go mod init` with the module path, write the files of
 the chosen kinds and offers, put each chosen tool into `tools/go.mod` and never into `go.mod`, and
-finish with `go mod tidy`. The kind `cli` gets `cmd/<name>/` with the Go kit (standard library
-only) and a `qsm.json`; the kind `library` gets a package at the module root and its `depguard`
-rules. The project SHALL build, and `qsm-stack check` SHALL pass on its first commit.
+finish with `go mod tidy`. The kind `cli` gets `cmd/<name>/` with the Go kit and a `qsm.json`; the
+kind `library` gets a package at the module root. The project SHALL build, and `qsm-stack check` SHALL pass on its first commit.
 
 #### Scenario: A new Go project of both kinds passes
 
@@ -125,10 +124,8 @@ rules. The project SHALL build, and `qsm-stack check` SHALL pass on its first co
 
 #### Scenario: The kit adds no module to the library
 
-- **WHEN** the created project's library package is listed with `go list -deps`, and a staged
-  change makes a kit file import a module
-- **THEN** no package under `cmd/` SHALL be in the list, `go.mod` SHALL require no tool, and
-  `check` SHALL name the kit's `depguard` rule
+- **WHEN** the created project's library package is listed with `go list -deps`
+- **THEN** no package under `cmd/` SHALL be in the list, and `go.mod` SHALL require no tool
 
 #### Scenario: A pure library cannot reach the world
 
@@ -141,6 +138,41 @@ rules. The project SHALL build, and `qsm-stack check` SHALL pass on its first co
 
 - **WHEN** `init apply` sets up a Go project whose `kinds:go` answer is `library` alone
 - **THEN** no `qsm.json`, no `cmd/` and no kit SHALL be written
+
+### Requirement: A kind writes no rule, a chosen offer does
+
+A Go kind SHALL write no rule into `.golangci.json`: an import rule SHALL be written only for the
+offer that names it (`imports`, `pure`), because a project carries no rule it did not choose.
+
+#### Scenario: A kind writes no rule
+
+- **WHEN** `init apply` creates a Go project of the kinds `cli` and `library` with no offer, and a
+  staged change makes the library and the kit import a third-party module
+- **THEN** `.golangci.json` SHALL hold no `depguard` setting, and `check` SHALL name no `depguard`
+  finding
+
+#### Scenario: The imports offer writes the library's import rule
+
+- **WHEN** the offer `imports` is chosen and a staged change makes a non-test file of the library
+  import a third-party module
+- **THEN** `check` SHALL exit 3 and name the `depguard` finding
+
+### Requirement: The Go kit gives a verb its standard input and every value of a repeated flag
+
+`kit.Run` SHALL take the standard input and hand it to the verb as `Call.Stdin`. A flag declared
+with `Repeats` SHALL collect every value given in `Call.Lists`, in order; any other flag given twice
+SHALL end `usage` with exit 2 and name the flag.
+
+#### Scenario: A verb reads stdin and a repeated flag
+
+- **WHEN** a verb with a repeating flag `tag` is called as `printf 'hi' | <bin> echo --tag a
+  --tag=b --json`
+- **THEN** it SHALL read `hi` from `Call.Stdin` and `["a","b"]` from `Call.Lists["tag"]`
+
+#### Scenario: A flag given twice that does not repeat
+
+- **WHEN** a verb's flag `from`, which does not repeat, is given twice
+- **THEN** the binary SHALL exit 2 with code `usage` and a message naming `--from`
 
 ### Requirement: A failed setup command stops the setup
 
@@ -186,15 +218,15 @@ no network: it writes the profile's configs and the gate selection.
 
 When an existing repository has a `go.mod` that names its module, `init` SHALL ask the kinds
 (`kinds:go`) and recommend them from its files: a non-test `.go` file at the root recommends
-`library`, one under `cmd/` recommends `cli`, and neither recommends nothing. It SHALL then offer
-the Go offers that write only rules (`pure`), and write the `depguard` rules of the chosen kinds
-into `.golangci.json`.
+`library`, one under `cmd/` recommends `cli`, and neither recommends nothing. Once `kinds:go` holds
+`library` it SHALL offer the Go offers that write only rules (`imports`, `pure`), recommending none,
+and write the rules of the chosen ones into `.golangci.json`, and no rule when none is chosen.
 
 #### Scenario: An existing Go library gets its import rule
 
-- **WHEN** `init apply` runs with `use` `existing` and `kinds:go` `["library"]` in a repository
-  whose `go.mod` names a module, and a staged change then imports a third-party module in the
-  library's code
+- **WHEN** `init apply` runs with `use` `existing`, `kinds:go` `["library"]` and `offers:go`
+  `["imports"]` in a repository whose `go.mod` names a module, and a staged change then imports a
+  third-party module in the library's code
 - **THEN** `check` SHALL exit 3 and name the `depguard` finding
 
 #### Scenario: The kinds are recommended from the files
@@ -202,18 +234,18 @@ into `.golangci.json`.
 - **WHEN** `init questions` runs with `use` `existing` in a repository whose `go.mod` names a
   module, with a non-test `.go` file at the root and no `cmd/`
 - **THEN** the question `kinds:go` SHALL recommend `["library"]`, and the question `offers:go`
-  SHALL offer `pure` once `kinds:go` holds `library`
+  SHALL offer `imports` and `pure`, recommending none, once `kinds:go` holds `library`
 
 ### Requirement: An existing Go repository's tests keep the modules its go.mod requires
 
-The `depguard` rule on an existing library's test imports SHALL allow the modules its `go.mod`
-requires when `init` runs, because its tests keep the modules they already use, and a module new to
+With the offer `imports`, the `depguard` rule on an existing library's test imports SHALL allow the
+modules its `go.mod` requires when `init` runs, because its tests keep the modules they already use, and a module new to
 the `go.mod` is a decision.
 
 #### Scenario: A test keeps the modules the go.mod requires
 
 - **WHEN** an existing library whose `go.mod` requires `github.com/google/go-cmp` is set up with
-  `kinds:go` `["library"]`, and a staged change adds a test that imports `go-cmp`, then one that
+  `kinds:go` `["library"]` and `offers:go` `["imports"]`, and a staged change adds a test that imports `go-cmp`, then one that
   imports a module the `go.mod` does not require
 - **THEN** the first `check` SHALL exit 0 and the second SHALL exit 3 and name the `depguard`
   finding

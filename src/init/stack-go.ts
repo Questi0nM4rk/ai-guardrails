@@ -71,7 +71,7 @@ func FuzzRun(f *testing.F) {
 	f.Add("nope", "--x=")
 	f.Fuzz(func(t *testing.T, verb, flag string) {
 		var stdout, stderr bytes.Buffer
-		exit := kit.Run("${p.name}", verbs(), []string{verb, flag, "--json"}, &stdout, &stderr)
+		exit := kit.Run("${p.name}", verbs(), []string{verb, flag, "--json"}, nil, &stdout, &stderr)
 		if exit < 0 || exit > 5 {
 			t.Fatalf("exit %d is none of the six", exit)
 		}
@@ -241,6 +241,16 @@ func BenchmarkWords(b *testing.B) {
     ],
   },
   {
+    id: "imports",
+    label: "Import rules",
+    reason:
+      "depguard: the library's code imports the standard library and the module itself only, its tests also the test modules; a new dependency is a decision",
+    kinds: ["library"],
+    recommended: false,
+    files: () => [],
+    use: () => [],
+  },
+  {
     id: "pure",
     label: "Pure library",
     reason:
@@ -358,7 +368,11 @@ const PURE_ONLY = "(qsm-stack pure)";
 const IMPURE_CALLS = [
   { pattern: "^time\\.(Now|Since|Until)$", msg: `a pure library reads no clock ${PURE_ONLY}` },
   { pattern: "^panic$", msg: `a pure library returns an error, it does not panic ${PURE_ONLY}` },
-  { pattern: "^(fmt\\.Print(|f|ln)|print|println)$" },
+  // the same entry as the strict profile's, so a merge of the two holds it once
+  {
+    pattern: "^(fmt\\.Print(|f|ln)|print|println)$",
+    msg: "write to the io.Writer the caller hands in, such as the stdout kit.Run is given",
+  },
 ];
 
 function chosen(p: GoProject): GoOffer[] {
@@ -367,24 +381,23 @@ function chosen(p: GoProject): GoOffer[] {
   );
 }
 
-/** The import rules of the chosen kinds: the kit of a CLI imports the standard library only; the
- * library's code the standard library and the module itself, its tests also the modules the
- * chosen offers bring; the rest of `cmd/` has no rule. A pure library also may not call what
- * IMPURE_CALLS names, in its code and nowhere else. */
-function golangci(p: GoProject, requires: readonly string[] | null = null): string {
-  const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
+/** The rules of the chosen rule offers, or null when none is chosen: a kind writes no rule.
+ * `imports`: the library's code imports the standard library and the module itself, its tests also
+ * the chosen test modules and, in an existing repository, what its go.mod requires. `pure`: the
+ * library's code may not import IMPURE or call IMPURE_CALLS, in its code and nowhere else. */
+function golangci(p: GoProject, requires: readonly string[] | null = null): string | null {
+  const imports = p.library && p.offers.includes("imports");
   const pure = p.library && p.offers.includes("pure");
+  if (!imports && !pure) {
+    return null;
+  }
+  const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
   const deny = IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" }));
-  const own = allowed([p.module]);
-  const kit = {
-    "list-mode": "strict",
-    files: ["**/internal/kit/**"],
-    allow: ["$gostd"],
-  };
   const library = {
-    "list-mode": "strict",
+    // without `imports` a pure library only denies: everything else stays allowed
+    "list-mode": imports ? "strict" : "lax",
     files: ["$all", "!$test", "!**/cmd/**"],
-    allow: ["$gostd", ...own],
+    ...(imports ? { allow: ["$gostd", ...allowed([p.module])] } : {}),
     ...(pure ? { deny } : {}),
   };
   const libraryTests = {
@@ -398,11 +411,7 @@ function golangci(p: GoProject, requires: readonly string[] | null = null): stri
       enable: ["depguard", ...(pure ? ["forbidigo"] : [])],
       settings: {
         depguard: {
-          rules: {
-            // only a new CLI has the kit; an existing repository's internal/kit is its own code
-            ...(p.cli && requires === null ? { kit } : {}),
-            ...(p.library ? { library, "library-tests": libraryTests } : {}),
-          },
+          rules: { library, ...(imports ? { "library-tests": libraryTests } : {}) },
         },
         // with types, an alias such as clock.Now is still time.Now
         ...(pure
@@ -457,7 +466,7 @@ import (
 )
 
 func main() {
-	os.Exit(kit.Run("${p.name}", verbs(), os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(kit.Run("${p.name}", verbs(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // verbs are the verbs qsm.json declares, each with its flags and what it runs.
@@ -496,7 +505,7 @@ type envelope struct {
 func run(t *testing.T, argv ...string) envelope {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	exit := kit.Run("${p.name}", verbs(), append(argv, "--json"), &stdout, &stderr)
+	exit := kit.Run("${p.name}", verbs(), append(argv, "--json"), nil, &stdout, &stderr)
 	var got envelope
 	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 		t.Fatalf("not one envelope: %q: %v", stdout.String(), err)
@@ -579,6 +588,7 @@ function goProject(project: Project): GoProject {
 
 function files(project: Project): WantedFile[] {
   const p = goProject(project);
+  const rules = golangci(p);
   const kit = Object.entries(GO_KIT).map(([file, content]) => ({
     path: `cmd/${p.name}/internal/kit/${file}`,
     content,
@@ -605,7 +615,7 @@ function files(project: Project): WantedFile[] {
   return [
     { path: ".gitignore", content: "dist/\ngo.work\ngo.work.sum\n" },
     { path: ".gitattributes", content: "testdata/** -text\n" },
-    { path: ".golangci.json", content: golangci(p) },
+    ...(rules === null ? [] : [{ path: ".golangci.json", content: rules }]),
     ...seeds.map((file) => ({ ...file, seed: true as const })),
   ];
 }
@@ -681,20 +691,16 @@ export const GO_STACK: Stack = {
       if (module === undefined) {
         return null;
       }
-      // the library is the one kind with a rule here (an existing CLI has no kit); with no rule,
-      // depguard would allow the standard library only
-      if (!kinds.includes("library")) {
-        return [];
-      }
+      // only a chosen rule offer writes a rule; its tests keep the modules the go.mod requires
       const p = goProject({ name: "", module, version: "", kinds, offers });
-      // its tests keep the modules the go.mod already requires; a new one is a decision
-      return [{ path: ".golangci.json", content: golangci(p, required(gomod)) }];
+      const rules = golangci(p, required(gomod));
+      return rules === null ? [] : [{ path: ".golangci.json", content: rules }];
     },
     kinds: (paths) => [
       ...(paths.some((file) => /^[^/]+(?<!_test)\.go$/.test(file)) ? ["library"] : []),
       ...(paths.some((file) => /^cmd\/.+\.go$/.test(file)) ? ["cli"] : []),
     ],
-    offers: ["pure"],
+    offers: ["imports", "pure"],
   },
   refuse: (project) => {
     const pkg = packageOf(project.module);

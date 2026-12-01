@@ -88,3 +88,18 @@ Each line ends in working code and names its proof. Order is dependency order.
       side's configs are read from its tree, not the disk. Proof: init's config with a new Go file,
       and `qsm.json` added alone, give `check` 0; a config removed from the index with its file
       on disk is missing (exit 4); a staged config whose file is deleted is measured.
+
+## 11. Setup and let go
+
+- [x] 11.1 `src/init/stack-go.ts`: a kind writes no rule; the offer `imports` writes the library's
+      import rules, `pure` its deny list (lax without `imports`); the kit rule is gone. Proof: a new
+      project with no offer has no `depguard`; with `imports` a library's third-party import is
+      worse and the kit's is not judged; `pure` alone makes `os` worse; an existing library is
+      offered `imports` and `pure`, none recommended.
+- [x] 11.2 `kit/go/kit.go`: `Call.Stdin`, and `Repeats` flags collected in `Call.Lists`; a flag
+      that does not repeat, given twice, is usage. Proof: a verb reads stdin and two `--tag`s; a
+      second `--from` exits 2.
+- [x] 11.3 `profiles/{general,strict}/go/.golangci.json`: gosec G304 excluded under `cmd/`, G204 in
+      tests; the strict print rule names where output goes. Proof: a strict CLI that reads the file
+      a flag names and a test that runs its binary are at `check` 0; `fmt.Println` names
+      `io.Writer`.

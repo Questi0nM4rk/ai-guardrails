@@ -14,6 +14,12 @@
     ],
     "settings": {
       "nolintlint": { "require-explanation": true, "require-specific": true }
+    },
+    "exclusions": {
+      "rules": [
+        { "path": "(^|/)cmd/", "linters": ["gosec"], "text": "G304" },
+        { "path": "_test\\.go$", "linters": ["gosec"], "text": "G204" }
+      ]
     }
   },
   "formatters": {

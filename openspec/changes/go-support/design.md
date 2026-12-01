@@ -53,7 +53,7 @@ order. A failed command stops the rest and is reported with its stderr.
 | `cmd/<name>/main_test.go` | cli | calls the verbs through `kit.Run` and reads the one envelope; the contract checker runs the built binary |
 | `cmd/<name>/internal/kit/` | cli | the kit; Go's `internal` rule keeps the library from importing it |
 | `qsm.json` | cli | the binary, `doctor`, `qsm.build` |
-| `.golangci.json` | all | the profile's, and the `depguard` rules of the kind `library` |
+| `.golangci.json` | all | the profile's, and the rules of the chosen rule offers (`imports`, `pure`); a kind writes none |
 | `.gitignore`, `.gitattributes` | all | `dist/`, `go.work`, `go.work.sum`; `testdata/** -text` |
 | `README.md` | all | one line per chosen offer under `## Develop`: the command that runs it |
 
@@ -75,6 +75,7 @@ add its line to the `depguard` rule. `init` is not run again for it.
 | `bench` | all | a benchmark and the tool `benchstat` | no |
 | `gremlins` | all | the tool `gremlins` (mutation testing; v0.5.1, from 2024) | no |
 | `apidiff` | library | the tool `apidiff`, and the command that compares with the last tag | yes |
+| `imports` | library | `depguard`: the library's code imports the standard library and the module, its tests also the test modules | no |
 | `pure` | library | `depguard` denies `os`, `os/exec`, `net`, `syscall`, `unsafe`, `plugin`, `math/rand` in the library's non-test files | no |
 | `bubbletea` | cli | `charm.land/bubbletea/v2`, a model in `cmd/<name>/tui.go` and a test that drives it without a terminal | no |
 | `goreleaser` | cli | `.goreleaser.yaml` for one static binary; the version comes from `debug.ReadBuildInfo`, never from `-ldflags` | no |
@@ -84,16 +85,33 @@ nothing imports.
 
 ## The depguard rules of a library
 
-Three scopes, measured with `golangci-lint` 2.15.0: the library's non-test files may import the
-standard library, the module itself and the chosen non-test modules (none of the offers); its test
-files add the chosen test modules; `cmd/` has no rule, so a module the binary imports
-(`bubbletea`) needs none. An existing repository's test scope allows the modules its `go.mod`
-already requires: its tests keep the modules they already use, and a module new to `go.mod` is a
-decision. It gets no kit rule, because its `internal/kit` is its own code. A module nested in another
-required one is left out of the allow list: the parent's prefix covers it, and with both, depguard
-missed the parent's own packages. Three limits are depguard's and stay: its globs match absolute
-paths, so `**/cmd/**` also skips a nested `internal/cmd`; a prefix cannot tell a module's packages
-from a new major version (`<path>/v2`) of it; and a raw-string import keeps its backticks. `pure` adds the deny list to the first scope.
+qsm-stack copies a setup and lets it go: a kind writes no rule, and an import rule exists only
+because the person chose its offer. The kit has no rule: it is the project's code, and the contract
+checker judges the built binary from outside. Measured with `golangci-lint` 2.15.0:
+
+- `imports`: the library's non-test files may import the standard library and the module itself;
+  its test files add the chosen test modules, and in an existing repository the modules its
+  `go.mod` requires when `init` runs. `cmd/` has no rule.
+- `pure`: the library's non-test files may not import `os`, `os/exec`, `net`, `syscall`, `unsafe`,
+  `plugin` or `math/rand`, nor call `time.Now`, `time.Since`, `time.Until` or `panic`. Without
+  `imports` its rule is `lax`: only the deny list holds.
+
+A module nested in another required one is left out of the allow list: the parent's prefix covers
+it, and with both, depguard missed the parent's own packages. Three limits are depguard's and stay:
+its globs match absolute paths, so `**/cmd/**` also skips a nested `internal/cmd`; a prefix cannot
+tell a module's packages from a new major version (`<path>/v2`) of it; and a raw-string import keeps
+its backticks.
+
+Both Go profiles exclude `gosec` G304 under `cmd/` (a CLI reads the file its caller names) and G204
+in `_test.go` (a test runs the built binary). The strict profile's `forbidigo` names where output
+goes instead of `fmt.Println`.
+
+## The Go kit
+
+`kit.Run(bin, verbs, argv, stdin, stdout, stderr)` hands each verb a `Call` with `Stdin`. A flag
+that `Repeats`, as `qsm.json`'s `repeatable`, collects every value in `Call.Lists`; any other flag
+given twice is `usage`. The kit uses the standard library only: a flag parser such as `pflag` was
+not needed for these two.
 
 ## The checkers
 

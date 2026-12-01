@@ -26,9 +26,23 @@
     ],
     "settings": {
       "errcheck": { "check-type-assertions": true, "check-blank": true },
+      "forbidigo": {
+        "forbid": [
+          {
+            "pattern": "^(fmt\\.Print(|f|ln)|print|println)$",
+            "msg": "write to the io.Writer the caller hands in, such as the stdout kit.Run is given"
+          }
+        ]
+      },
       "govet": { "enable-all": true, "disable": ["fieldalignment"] },
       "nolintlint": { "require-explanation": true, "require-specific": true },
       "staticcheck": { "checks": ["all"] }
+    },
+    "exclusions": {
+      "rules": [
+        { "path": "(^|/)cmd/", "linters": ["gosec"], "text": "G304" },
+        { "path": "_test\\.go$", "linters": ["gosec"], "text": "G204" }
+      ]
     }
   },
   "formatters": {
