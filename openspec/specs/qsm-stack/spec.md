@@ -2,12 +2,14 @@
 
 ## Purpose
 
-QSM Stack is the one way every qsm tool is built: the rules, the contracts between tools, the error
-states and the tests. Tools built on it know nothing of each other, and the Stack is all they share.
-The tool `qsm-stack` creates a project that keeps the contracts, and proves by running it, never by
-reading its source, that a change did not make it worse. It refuses to be a linter run for its own
-sake, a template a project must stay identical to, or a gate that blocks without saying where. It
-has no reason to exist once a single qsm tool is the only one left.
+qsm-stack is one documented, top-tier project setup (profiles, test setups and layers, checkers,
+git hooks, rules, architecture, contracts, examples) and the tool that copies the parts a person
+picks into a new or an existing project, then can measure a change against them. After the copy the
+project owns every file: qsm-stack keeps nothing there and never writes or enforces a rule the
+project did not choose. It proves a change did not make a project worse by running the project's own
+checkers, never by reading its source for rules of its own. It refuses to be a framework a project
+must stay in line with, a source of rules nobody asked for, or a gate that blocks without saying
+where.
 
 A tool, in this specification, is a project with a `qsm.json` at its root. "The binary" is the
 binary that `qsm.json` names. Every contract below is judged from outside the tool: by its
