@@ -18,13 +18,15 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isAlive } from "../../lib/detach.ts";
 import { say } from "../../lib/fs.ts";
+import { messageOf } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { git, type GitRun, scratchEnv } from "./gitref.ts";
 import { arrayOf, recordOf, str } from "./json.ts";
@@ -232,6 +234,41 @@ export async function withScratchDir<T>(
   }
 }
 
+/**
+ * The directory a side's tree is written into: the checkout's own absolute path, mirrored under
+ * `scratch`, with each directory above it linking every entry its real twin holds beside that path.
+ * A relative path that leaves the tree (a go.mod `replace => ../dep`, a `file:../x` dependency)
+ * then reaches the same file it reaches from the checkout, for any tool, and nothing is parsed.
+ * Removing `scratch` unlinks each link and never follows it.
+ */
+function standIn(scratch: string, root: string): string {
+  let real: string = sep;
+  let mirror = scratch;
+  for (const part of realpathSync(root)
+    .split(sep)
+    .filter((one) => one !== "")) {
+    let entries: string[];
+    try {
+      entries = readdirSync(real);
+    } catch (cause) {
+      throw new QsmError(
+        "blocked",
+        `cannot list ${real}, so a side cannot stand where the checkout stands: ${messageOf(cause)}`,
+        { next: `give this user read access to ${real}` },
+      );
+    }
+    for (const entry of entries) {
+      if (entry !== part) {
+        symlinkSync(join(real, entry), join(mirror, entry));
+      }
+    }
+    real = join(real, part);
+    mirror = join(mirror, part);
+    mkdirSync(mirror);
+  }
+  return mirror;
+}
+
 /** A scratch directory holding the tree at `ref` (a commit), dependency
  * directories linked in, removed once `fn` settles. */
 export function withCommitTree<T>(
@@ -239,7 +276,8 @@ export function withCommitTree<T>(
   ref: string,
   fn: (dir: string) => Promise<T> | T,
 ): Promise<T> {
-  return withScratchDir(SCRATCH_PREFIX, (dir) => {
+  return withScratchDir(SCRATCH_PREFIX, (scratch) => {
+    const dir = standIn(scratch, root);
     checkoutInto(root, ref, dir);
     linkInputs(dir, root, ref);
     gitIndexInto(dir);
@@ -270,8 +308,9 @@ function stagedIndex(root: string): string {
  * is never handed to a checker, so node_modules/ or dist/ never enter a score
  * just because they sit on disk. Removed once `fn` settles. */
 export function withIndexTree<T>(root: string, fn: (dir: string) => Promise<T> | T): Promise<T> {
-  return withScratchDir(SCRATCH_PREFIX, (dir) => {
-    const indexFile = `${dir}.index`;
+  return withScratchDir(SCRATCH_PREFIX, (scratch) => {
+    const dir = standIn(scratch, root);
+    const indexFile = `${scratch}.index`;
     try {
       const live = stagedIndex(root);
       if (existsSync(live)) {
