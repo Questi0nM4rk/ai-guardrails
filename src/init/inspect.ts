@@ -122,7 +122,8 @@ export function inspect(target: string): RepoFacts {
     git,
     detected,
     sources: sources.length,
-    files,
+    // a deleted file not yet staged is no longer there
+    files: files.filter((file) => existsSync(join(dir, file))),
     existing,
     recorded: recordedGates(dir),
     harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],

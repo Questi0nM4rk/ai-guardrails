@@ -74,3 +74,6 @@ Each line ends in working code and names its proof. Order is dependency order.
       gets `kinds:go` recommended from its files, the offer `pure`, and a test import rule that
       allows what its `go.mod` requires. Proof: a scratch library with go-cmp in `go.mod` is asked
       `library` and `pure`; a go-cmp test passes `check`, a test with a new module is worse.
+- [x] 9.2 The review of 9.1: quoted `require` versions are read, a nested required module is left
+      out, an existing repository gets no kit rule, a deleted file recommends no kind. Proof: two
+      local modules by `replace`, tests importing both and an `internal/kit` test pass `check`.

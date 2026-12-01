@@ -371,16 +371,11 @@ function chosen(p: GoProject): GoOffer[] {
  * library's code the standard library and the module itself, its tests also the modules the
  * chosen offers bring; the rest of `cmd/` has no rule. A pure library also may not call what
  * IMPURE_CALLS names, in its code and nowhere else. */
-function golangci(p: GoProject, requires: readonly string[] = []): string {
-  // a required module and its packages, never another module whose path starts the same way
-  const testModules = [
-    ...chosen(p).flatMap((offer) => offer.testModules ?? []),
-    ...requires.flatMap((module) => [`${module}$`, `${module}/`]),
-  ];
+function golangci(p: GoProject, requires: readonly string[] | null = null): string {
+  const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
   const pure = p.library && p.offers.includes("pure");
   const deny = IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" }));
-  // the module itself and its packages, never another module whose path starts the same way
-  const own = [`${p.module}$`, `${p.module}/`];
+  const own = allowed([p.module]);
   const kit = {
     "list-mode": "strict",
     files: ["**/internal/kit/**"],
@@ -395,7 +390,8 @@ function golangci(p: GoProject, requires: readonly string[] = []): string {
   const libraryTests = {
     "list-mode": "strict",
     files: ["$test", "!**/cmd/**"],
-    allow: ["$gostd", ...own, ...testModules],
+    // an existing repository's tests also keep the modules its go.mod requires
+    allow: ["$gostd", ...allowed([p.module, ...(requires ?? [])]), ...testModules],
   };
   const config = {
     linters: {
@@ -403,7 +399,8 @@ function golangci(p: GoProject, requires: readonly string[] = []): string {
       settings: {
         depguard: {
           rules: {
-            ...(p.cli ? { kit } : {}),
+            // only a new CLI has the kit; an existing repository's internal/kit is its own code
+            ...(p.cli && requires === null ? { kit } : {}),
             ...(p.library ? { library, "library-tests": libraryTests } : {}),
           },
         },
@@ -708,9 +705,18 @@ export const GO_STACK: Stack = {
   },
 };
 
+/** Each module and its packages, never another module whose path starts the same way. A module
+ * nested in another is left out: the parent's prefix covers it, and with both, depguard missed
+ * the parent's match for the parent's own packages (golangci-lint 2.15.0). */
+function allowed(paths: readonly string[]): string[] {
+  return paths.flatMap((one) =>
+    paths.some((other) => one.startsWith(`${other}/`)) ? [] : [`${one}$`, `${one}/`],
+  );
+}
+
 /** The module paths a go.mod requires, in a `require` line or block, as Go reads them. */
 function required(gomod: string): string[] {
-  const modules: string[] = [];
+  const found: string[] = [];
   let block = false;
   for (const line of gomod.split("\n").map((one) => one.replace(/\/\/.*$/, "").trim())) {
     if (block && line === ")") {
@@ -719,12 +725,16 @@ function required(gomod: string): string[] {
     }
     const entry = block ? line : /^require\s+([^(].*)$/.exec(line)?.[1];
     block ||= /^require\s*\($/.test(line);
-    const module = entry === undefined ? undefined : /^"?([^\s"]+)"?\s+v\S+$/.exec(entry)?.[1];
+    // a path and a version, each quoted or not; a quoted path with an escape is left out, as Go
+    // never writes one
+    const m =
+      entry === undefined ? null : /^(?:"([^\s"\\]+)"\s*|([^\s"]+)\s+)"?v[^\s"]+"?$/.exec(entry);
+    const module = m?.[1] ?? m?.[2];
     if (module !== undefined) {
-      modules.push(module);
+      found.push(module);
     }
   }
-  return modules;
+  return found;
 }
 
 const GO_KEYWORDS = new Set([

@@ -89,7 +89,11 @@ standard library, the module itself and the chosen non-test modules (none of the
 files add the chosen test modules; `cmd/` has no rule, so a module the binary imports
 (`bubbletea`) needs none. An existing repository's test scope allows the modules its `go.mod`
 already requires: its tests keep the modules they already use, and a module new to `go.mod` is a
-decision. `pure` adds the deny list to the first scope.
+decision. It gets no kit rule, because its `internal/kit` is its own code. A module nested in another
+required one is left out of the allow list: the parent's prefix covers it, and with both, depguard
+missed the parent's own packages. Three limits are depguard's and stay: its globs match absolute
+paths, so `**/cmd/**` also skips a nested `internal/cmd`; a prefix cannot tell a module's packages
+from a new major version (`<path>/v2`) of it; and a raw-string import keeps its backticks. `pure` adds the deny list to the first scope.
 
 ## The checkers
 
