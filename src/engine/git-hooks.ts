@@ -3,10 +3,21 @@
 // git's own hooks directory would stop running once git looks elsewhere, so pointing git at
 // .githooks refuses while one is there, and names it.
 
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { git } from "./gitref.ts";
 import { HOOK_POINTS, type HookPoint } from "./registry.ts";
+
+/** Whether this user may do `mode` to `path`, as git asks before it runs a hook. */
+function can(path: string, mode: number): boolean {
+  // accessSync answers no by throwing; any refusal is a no
+  try {
+    accessSync(path, mode);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The directory of the project's hooks, relative to the root of each checkout. */
 export const HOOKS_DIR = ".githooks";
@@ -60,8 +71,11 @@ function ownHooks(repoRoot: string): { name: string; path: string; ours: boolean
     )
     .map((entry) => {
       const path = join(dir, entry.name);
+      // a hook this user cannot read is none qsm-stack wrote
       const ours =
-        entry.isFile() && existsSync(path) && readFileSync(path, "utf8").includes(OLD_MARKER);
+        entry.isFile() &&
+        can(path, constants.R_OK) &&
+        readFileSync(path, "utf8").includes(OLD_MARKER);
       return { name: entry.name, path, ours };
     });
 }
@@ -98,10 +112,7 @@ export function pointGitAtHooks(repoRoot: string): PointResult {
   // git ignores a hook that is not executable, and then the gate never runs
   const idle = hookFiles()
     .map((file) => file.path)
-    .filter((path) => {
-      const mode = statSync(join(repoRoot, path), { throwIfNoEntry: false })?.mode ?? 0;
-      return (mode & 0o111) === 0;
-    });
+    .filter((path) => !can(join(repoRoot, path), constants.X_OK));
   if (idle.length > 0) {
     return {
       status: "failed",

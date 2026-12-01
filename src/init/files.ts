@@ -105,19 +105,25 @@ const LINE_WIDTH = 100;
 
 const isScalar = (value: unknown): boolean => value === null || typeof value !== "object";
 
+/** What follows item `at` of `count` on its line: a comma, or nothing after the last. */
+const comma = (at: number, count: number): string => (at === count - 1 ? "" : ",");
+
 /**
  * `value` as JSON in the layout oxfmt keeps, so a merged file is no formatting finding: an object
  * one key a line, an array of scalars on its line while that fits, any other array one item a
- * line. `lead` is what stands before the value on its line, `indent` that line's indent.
+ * line. `lead` is what stands before the value on its line, `trail` after it (a comma, or none on
+ * the last one), `indent` that line's indent.
  */
-function jsonText(value: unknown, indent: string, lead: string): string {
+function jsonText(value: unknown, indent: string, lead: string, trail: string): string {
   const inner = `${indent}  `;
   if (Array.isArray(value)) {
     const flat = `[${value.map((one) => JSON.stringify(one)).join(", ")}]`;
-    if (value.every(isScalar) && `${indent}${lead}${flat},`.length <= LINE_WIDTH) {
+    if (value.every(isScalar) && `${indent}${lead}${flat}${trail}`.length <= LINE_WIDTH) {
       return flat;
     }
-    const items = value.map((one) => `${inner}${jsonText(one, inner, "")}`);
+    const items = value.map(
+      (one, at) => `${inner}${jsonText(one, inner, "", comma(at, value.length))}`,
+    );
     return `[\n${items.join(",\n")}\n${indent}]`;
   }
   if (isRecord(value)) {
@@ -125,9 +131,9 @@ function jsonText(value: unknown, indent: string, lead: string): string {
     if (entries.length === 0) {
       return "{}";
     }
-    const lines = entries.map(([key, one]) => {
+    const lines = entries.map(([key, one], at) => {
       const head = `${JSON.stringify(key)}: `;
-      return `${inner}${head}${jsonText(one, inner, head)}`;
+      return `${inner}${head}${jsonText(one, inner, head, comma(at, entries.length))}`;
     });
     return `{\n${lines.join(",\n")}\n${indent}}`;
   }
@@ -210,5 +216,8 @@ export function mergeOf(path: string, existing: string, wanted: string): string 
   if (JSON.stringify(merged) === JSON.stringify(theirs)) {
     return existing;
   }
-  return `${jsonText(merged, "", "")}\n`;
+  // oxfmt lays package.json out as JSON.stringify does, every other JSON file by its width
+  return basename(path) === "package.json"
+    ? `${JSON.stringify(merged, null, 2)}\n`
+    : `${jsonText(merged, "", "", "")}\n`;
 }

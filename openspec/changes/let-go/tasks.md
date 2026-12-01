@@ -23,3 +23,9 @@
       qsm-stack wrote are removed on every run, so a removal cut short is finished by the next.
       Proof: a merge keeps `projectNote` and an empty `targets` and passes `oxfmt --check`; a
       0644 hook is refused; a removal cut short by `EACCES` is finished on the next run.
+- [x] 1.6 The re-check of 1.5: `package.json` is merged in `JSON.stringify` layout, as oxfmt lays
+      it out; the last item of an object or array is measured without a comma; a hook is judged
+      by whether this user may run it, and one this user cannot read is foreign. Proof: both
+      merges pass `oxfmt --check`, a 100-column last array stays on its line; a 0655 hook is
+      refused; an unreadable foreign hook leaves a repository already pointed at `.githooks`
+      unchanged.
