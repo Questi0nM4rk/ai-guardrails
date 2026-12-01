@@ -13,6 +13,7 @@ const ANSWERS = {
   profile: "strict",
   gates: ["checks"],
   "git-hooks": "skip",
+  contract: "check",
   harnesses: [],
   "target:ts": "node",
 };

@@ -412,6 +412,23 @@ function worsePaths(previous: Tally, current: Tally, renames: Renames): WorsePat
   return out.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
+/** The paths with fewer findings than the reference had, a deleted or renamed one included. */
+function betterPaths(previous: Tally, current: Tally, renames: Renames): WorsePath[] {
+  if (previous.byPath === undefined || current.byPath === undefined) {
+    return [];
+  }
+  const now = new Map([...renames].map(([after, before]) => [before, after]));
+  const out: WorsePath[] = [];
+  for (const [path, before] of Object.entries(previous.byPath)) {
+    const shipped = now.get(path) ?? path;
+    const after = current.byPath[shipped] ?? 0;
+    if (after < before) {
+      out.push({ path: shipped, before, after });
+    }
+  }
+  return out.toSorted((a, b) => a.path.localeCompare(b.path));
+}
+
 function occurrenceKey(finding: Finding, renames: Renames): string {
   const files = finding.locations.map((l) => renames.get(l.path) ?? l.path).toSorted();
   return [finding.identity, ...files].join("\0");
@@ -455,14 +472,14 @@ function newFindings(previous: Tally, current: Tally, renames: Renames): Gained 
   return out;
 }
 
-const WORSE_SHOWN = 5;
+const PATHS_SHOWN = 5;
 
-function describeWorse(worse: readonly WorsePath[]): string {
-  const shown = worse
-    .slice(0, WORSE_SHOWN)
+function describePaths(paths: readonly WorsePath[]): string {
+  const shown = paths
+    .slice(0, PATHS_SHOWN)
     .map((w) => `${w.path} ${w.before} -> ${w.after}`)
     .join(", ");
-  const rest = worse.length - WORSE_SHOWN;
+  const rest = paths.length - PATHS_SHOWN;
   return rest > 0 ? `${shown} and ${rest} more` : shown;
 }
 
@@ -649,14 +666,17 @@ function compared(
   hasReference: boolean,
 ): CheckerResult {
   const worse = worsePaths(previous.tally, current.tally, renames);
+  const better = betterPaths(previous.tally, current.tally, renames);
   const totals = `${name}: ${previous.tally.total} -> ${current.tally.total}`;
   const fresh = newFindings(previous.tally, current.tally, renames);
   const gained = fresh !== undefined && fresh.gained > 0;
   // a tree with no reference is a starting point: its counts are said, and nothing is worse
   const notes = hasReference
     ? [
-        ...(worse.length === 0 ? [] : [`worse: ${describeWorse(worse)}`]),
+        ...(worse.length === 0 ? [] : [`worse: ${describePaths(worse)}`]),
         ...(gained ? [`${fresh.gained} new`] : []),
+        // an improvement is named by file as a regression is
+        ...(better.length === 0 ? [] : [`better: ${describePaths(better)}`]),
       ]
     : [];
   return {
@@ -726,6 +746,8 @@ export interface CompareOptions {
   languages?: readonly Language[];
   /** Test seam; production uses REGISTRY. */
   registry?: readonly CheckSpec[];
+  /** The checkers the project turned off (gates.json `off`): never selected. */
+  off?: readonly string[];
   timeoutMs?: number;
   /** Test seam; production reports a run slow over the point's target. */
   targetMs?: number;
@@ -1247,7 +1269,7 @@ export async function compareTrees(
   const { selected: applicable, skipVerdicts } = selectApplicable(
     root,
     read,
-    options.registry ?? REGISTRY,
+    (options.registry ?? REGISTRY).filter((spec) => !(options.off ?? []).includes(spec.name)),
     changed,
     { at, languages: options.languages },
   );

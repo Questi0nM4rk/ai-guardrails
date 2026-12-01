@@ -114,12 +114,13 @@ function gatesQuestion(repo: RepoFacts): Question {
 const GIT_HOOKS: Question = {
   id: "git-hooks",
   kind: "one",
-  prompt: "Install the pre-commit and pre-push git hooks?",
+  prompt: "Write the pre-commit and pre-push git hooks into .githooks and point git at them?",
   options: [
     {
       id: "install",
       label: "Install",
-      reason: "a commit or a push that makes the tree worse stops before it leaves",
+      reason:
+        "the hooks are files of the project, committed with it; a commit or a push that makes the tree worse stops before it leaves",
     },
     { id: "skip", label: "Skip", reason: "the gates run only when qsm-stack check is called" },
   ],
@@ -350,6 +351,7 @@ export function choicesOf(repo: RepoFacts, answers: Answers): Choices {
     gates: KNOWN_GATES.filter((gate) => listOf(answers["gates"]).includes(gate)),
     gitHooks: answers["git-hooks"] === "install",
     harnesses: listOf(answers["harnesses"]),
+    contract: answers["contract"] !== "skip",
   };
 }
 
@@ -393,28 +395,6 @@ function fileQuestions(repo: RepoFacts, choices: Choices): Question[] {
   });
 }
 
-/** One question per git hook the project already has, when the hooks are to be installed. */
-function hookQuestions(repo: RepoFacts, choices: Choices): Question[] {
-  if (!choices.gitHooks) {
-    return [];
-  }
-  return repo.foreignHooks.map((point) => ({
-    id: `git-hook:${point}`,
-    kind: "one",
-    prompt: `This repository already has a ${point} hook. What happens to it?`,
-    options: [
-      {
-        id: "append",
-        label: "Add to it",
-        reason:
-          "one marked block calling qsm-stack is added at its end and the hook is made executable; a backup is kept",
-      },
-      { id: "leave", label: "Leave it", reason: "the hook is not touched and no gate runs there" },
-    ],
-    recommended: ["append"],
-  }));
-}
-
 /** Every question that applies, answered or not, as far as the answers so far decide: a question
  * that depends on an answer is asked as soon as that answer is given. */
 function asked(repo: RepoFacts, answers: Answers): Question[] {
@@ -440,8 +420,43 @@ function asked(repo: RepoFacts, answers: Answers): Question[] {
   if (!settled(second, answers)) {
     return second;
   }
-  const choices = choicesOf(repo, answers);
-  return [...second, ...fileQuestions(repo, choices), ...hookQuestions(repo, choices)];
+  const contract = contractQuestion(repo, choicesOf(repo, answers));
+  if (!settled([...second, ...contract], answers)) {
+    return [...second, ...contract];
+  }
+  return [...second, ...contract, ...fileQuestions(repo, choicesOf(repo, answers))];
+}
+
+/** Whether the contract checker judges the project's binary: asked only of a project with a
+ * qsm.json, existing or about to be written. */
+function contractQuestion(repo: RepoFacts, choices: Choices): Question[] {
+  const binary =
+    repo.existing["qsm.json"] !== undefined ||
+    wantedFiles(repo, choices).some((file) => file.path === "qsm.json");
+  return binary
+    ? [
+        {
+          id: "contract",
+          kind: "one",
+          prompt:
+            "Check the binary's contracts (exit codes, --json, errors, --help) at each commit?",
+          options: [
+            {
+              id: "check",
+              label: "Check",
+              reason:
+                "a program that calls the binary relies on its answers: a change that breaks one stops before it leaves",
+            },
+            {
+              id: "skip",
+              label: "Skip",
+              reason: "recorded as off in .qsm-stack/gates.json; the binary is never judged",
+            },
+          ],
+          recommended: ["check"],
+        },
+      ]
+    : [];
 }
 
 /** The questions still open: the ones that apply and have no answer. */
@@ -509,13 +524,10 @@ function refusals(repo: RepoFacts, answers: Answers): string[] {
     : (created.stack.refuse?.(project.project) ?? []);
 }
 
-/** A decision about a file or a hook that is no question now because nothing differs any more:
- * the answers of a first run stay valid for the second. */
+/** A decision about a file that is no question now because nothing differs any more: the answers
+ * of a first run stay valid for the second. */
 function isSettledDecision(repo: RepoFacts, answers: Answers, id: string): boolean {
   const answer = answers[id];
-  if (id.startsWith("git-hook:")) {
-    return answer === "append" || answer === "leave";
-  }
   if (!id.startsWith("file:") || typeof answer !== "string") {
     return false;
   }

@@ -13,7 +13,7 @@ import {
   languagesIn,
   readGatesConfig,
 } from "../engine/config.ts";
-import { foreignHooks } from "../engine/git-hooks.ts";
+import { hookFiles } from "../engine/git-hooks.ts";
 import { PROFILE_DATA } from "../engine/profiles-data.ts";
 import { GUARD_NAME, HARNESS_OPTIONS, harnessFiles } from "./harness.ts";
 import { KIT_DATA } from "./kit-data.ts";
@@ -55,6 +55,7 @@ function candidatePaths(name: string): string[] {
   return [
     ...new Set([
       ...Object.keys(KIT_DATA),
+      ...hookFiles().map((file) => file.path),
       // every file a stack could write, with every kind and every offer chosen
       ...Object.values(STACKS).flatMap((stack) => [
         ...(stack.marker === undefined ? [] : [stack.marker]),
@@ -131,6 +132,5 @@ export function inspect(target: string): RepoFacts {
     harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],
     versions: goVersion(),
     guard: Bun.which(GUARD_NAME),
-    foreignHooks: git ? foreignHooks(dir) : [],
   };
 }

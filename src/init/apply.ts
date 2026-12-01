@@ -1,32 +1,14 @@
 // init, step three: the plan carried out, one result per action. The only step that writes.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
-import { installHooks } from "../engine/git-hooks.ts";
+import { pointGitAtHooks } from "../engine/git-hooks.ts";
 import { git } from "../engine/gitref.ts";
-import type { HookPoint } from "../engine/registry.ts";
 import type { Action, ActionResult } from "./types.ts";
 
 const WROTE = { create: "created", replace: "replaced", merge: "merged" } as const;
-
-/** The git hooks written, and what the person must do for a hook init could not touch. */
-function installGitHooks(
-  dir: string,
-  points: readonly HookPoint[],
-): Pick<ActionResult, "status" | "detail"> {
-  const actions = installHooks(dir, points);
-  const manual = actions.flatMap((action) =>
-    action.kind === "manual"
-      ? [`${action.path} was not touched, ${action.why}; add this line to it: ${action.line}`]
-      : [],
-  );
-  if (manual.length > 0) {
-    return { status: "failed", detail: manual.join("; ") };
-  }
-  return { status: actions.every((action) => action.kind === "already") ? "unchanged" : "done" };
-}
 
 function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail"> {
   switch (action.kind) {
@@ -40,12 +22,16 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
       const path = join(dir, action.path);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, action.content);
+      // git ignores a hook that is not executable, and then the gate never runs
+      if (action.executable === true) {
+        chmodSync(path, 0o755);
+      }
       return { status: WROTE[action.how] };
     }
     case "keep":
       return { status: action.same ? "unchanged" : "kept" };
     case "git-hooks":
-      return installGitHooks(dir, action.points);
+      return pointGitAtHooks(dir);
     case "run": {
       const cwd = join(dir, action.cwd);
       mkdirSync(cwd, { recursive: true });

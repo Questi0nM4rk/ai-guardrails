@@ -23,12 +23,12 @@ async function stop(sessionId: string, root: string): Promise<Outcome> {
       warnings: ["this session has no start point here: recorded now, nothing compared"],
     };
   }
-  const { languages } = readGatesConfig(root);
+  const { languages, off } = readGatesConfig(root);
   const { verdicts } = await compareTrees(
     root,
     start,
     { kind: "index" },
-    { at: "pre-commit", languages },
+    { at: "pre-commit", languages, ...(off === undefined ? {} : { off }) },
   );
   const { failed, warned } = judge(verdicts, true, "stop");
   const warnings = warned.map((verdict) => verdict.summary);

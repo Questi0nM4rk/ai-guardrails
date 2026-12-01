@@ -1,6 +1,7 @@
 // Which files init wants in the directory, given the choices, and how an existing file merges.
 
 import { basename } from "node:path";
+import { hookFiles } from "../engine/git-hooks.ts";
 import { gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
@@ -27,6 +28,8 @@ export interface Choices {
   readonly gates: readonly GateName[];
   readonly gitHooks: boolean;
   readonly harnesses: readonly string[];
+  /** whether the contract checker judges the project's binary; false records it as off */
+  readonly contract: boolean;
 }
 
 export interface WantedFile {
@@ -34,6 +37,8 @@ export interface WantedFile {
   readonly content: string;
   /** written once, when absent; the project owns it from then on and it is never a question */
   readonly seed?: true;
+  /** a hook git runs: written with its executable bit */
+  readonly executable?: true;
 }
 
 /** gitleaks with its own rule set: the config the secrets gate needs to run at all. */
@@ -48,6 +53,7 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     languages: [...choices.languages],
     ...(Object.keys(choices.targets).length > 0 ? { targets: { ...choices.targets } } : {}),
     profile: choices.profile,
+    ...(choices.contract ? {} : { off: ["contract"] }),
   });
   const typescript = choices.languages.includes("ts");
   const files: WantedFile[] = [
@@ -67,11 +73,18 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     ...harnessFiles(choices.harnesses, repo.guard ?? GUARD_NAME),
     ...(choices.gates.includes("secrets") ? [{ path: ".gitleaks.toml", content: GITLEAKS }] : []),
     { path: ".qsm-stack/gates.json", content: gates },
+    // the hooks are the project's files: written once, then its own to change
+    ...(choices.gitHooks
+      ? hookFiles().map((file) => ({ ...file, seed: true as const, executable: true as const }))
+      : []),
   ];
   // two sources of one path become one file: the later is merged into the earlier where the file
   // has a merge, and replaces it where it has none
   const byPath = new Map<string, string>();
   const seeds = new Set(files.filter((file) => file.seed === true).map((file) => file.path));
+  const executable = new Set(
+    files.filter((file) => file.executable === true).map((file) => file.path),
+  );
   for (const { path, content } of files) {
     const earlier = byPath.get(path);
     byPath.set(
@@ -79,9 +92,12 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
       earlier === undefined ? content : (mergeOf(path, earlier, content) ?? content),
     );
   }
-  return [...byPath].map(([path, content]) =>
-    seeds.has(path) ? { path, content, seed: true as const } : { path, content },
-  );
+  return [...byPath].map(([path, content]) => ({
+    path,
+    content,
+    ...(seeds.has(path) ? { seed: true as const } : {}),
+    ...(executable.has(path) ? { executable: true as const } : {}),
+  }));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

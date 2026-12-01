@@ -3,7 +3,7 @@
 
 import type { TuiQuestion } from "../../lib/tui.ts";
 import type { GatesConfig } from "../engine/config.ts";
-import type { HookPoint, Language } from "../engine/registry.ts";
+import type { Language } from "../engine/registry.ts";
 
 export type Question = TuiQuestion;
 
@@ -37,8 +37,6 @@ export interface RepoFacts {
   readonly versions: Readonly<Partial<Record<Language, string>>>;
   /** the absolute path of the installed guard, found on PATH; null when it is not installed */
   readonly guard: string | null;
-  /** the git hook points that already hold a hook of the project's own */
-  readonly foreignHooks: readonly HookPoint[];
 }
 
 interface ActionBase {
@@ -56,9 +54,12 @@ export type Action =
       readonly content: string;
       /** `create` writes a file that is absent, `replace` and `merge` one that differs */
       readonly how: "create" | "replace" | "merge";
+      /** a hook git runs: written with its executable bit */
+      readonly executable?: true;
     })
   | (ActionBase & { readonly kind: "keep"; readonly path: string; readonly same: boolean })
-  | (ActionBase & { readonly kind: "git-hooks"; readonly points: readonly HookPoint[] })
+  /** git pointed at the project's .githooks, the hooks an earlier qsm-stack wrote removed */
+  | (ActionBase & { readonly kind: "git-hooks" })
   /** one setup command: words run without a shell, in `cwd` relative to the project */
   | (ActionBase & {
       readonly kind: "run";

@@ -379,10 +379,11 @@ async function checksAt(
   after: TreeSide,
   point: HookPoint,
 ): Promise<GateOutcome> {
-  const { languages } = readGatesConfig(root);
+  const { languages, off } = readGatesConfig(root);
   const { sets, verdicts, store, warnings } = await compareTrees(root, before, after, {
     at: point,
     languages,
+    ...(off === undefined ? {} : { off }),
   });
   // The store's total only: the per-checker lines are `qsm-stack check`'s.
   const total = describeStore(store).at(-1);

@@ -1,7 +1,7 @@
 // init through its two doors, as a shell meets it: the real CLI in a fresh directory.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 
@@ -13,6 +13,7 @@ const FULL = {
   profile: "strict",
   gates: ["checks"],
   "git-hooks": "install",
+  contract: "check",
   harnesses: [],
   "target:ts": "node",
 };
@@ -83,7 +84,11 @@ test("a new project is written, and a second run changes nothing", () => {
   ]) {
     expect(existsSync(join(dir, file))).toBe(true);
   }
-  expect(existsSync(join(dir, ".git/hooks/pre-commit"))).toBe(true);
+  // the hooks are files of the project, and git runs them from there
+  expect(statSync(join(dir, ".githooks/pre-commit")).mode & 0o111).not.toBe(0);
+  expect(
+    spawnSync("git", ["-C", dir, "config", "core.hooksPath"], { encoding: "utf8" }).stdout,
+  ).toBe(".githooks\n");
   expect(second.exit).toBe(0);
   const statuses = second.stdout
     .trim()
@@ -105,29 +110,21 @@ test("a file decision of the first run is still a valid answer on the second", (
   expect(second.stdout).toContain("unchanged file:package.json");
 });
 
-test("a git hook the project already has is a question, and leave does not touch it", () => {
+test("a hook git already runs is named, left as it was, and git is not pointed elsewhere", () => {
   const dir = projectDir();
   spawnSync("git", ["init", "-q", dir]);
   const own = "#!/bin/sh\necho mine\n";
   writeIn(dir, ".git/hooks/pre-commit", own);
 
-  const asked = qsmStack(["init", "questions", dir, "--answers", answersFile(FULL), "--json"]);
-  const left = qsmStack([
-    "init",
-    "apply",
-    dir,
-    "--answers",
-    answersFile({ ...FULL, "git-hook:pre-commit": "leave" }),
-  ]);
+  const applied = qsmStack(["init", "apply", dir, "--answers", answersFile(FULL)]);
+  const pointed = spawnSync("git", ["-C", dir, "config", "core.hooksPath"], { encoding: "utf8" });
 
-  expect(JSON.parse(asked.stdout)).toMatchObject({
-    data: {
-      questions: [{ id: "git-hook:pre-commit", options: [{ id: "append" }, { id: "leave" }] }],
-    },
-  });
-  expect(left.exit).toBe(0);
+  expect(applied.exit).not.toBe(0);
+  expect(`${applied.stdout}${applied.stderr}`).toContain(
+    ".git/hooks/pre-commit would stop running",
+  );
   expect(readFileSync(join(dir, ".git/hooks/pre-commit"), "utf8")).toBe(own);
-  expect(existsSync(join(dir, ".git/hooks/pre-push"))).toBe(true);
+  expect(pointed.status).toBe(1);
 });
 
 test("the gates are recorded even when no git hook is installed", () => {
@@ -137,7 +134,7 @@ test("the gates are recorded even when no git hook is installed", () => {
 
   const gates: unknown = JSON.parse(readFileSync(join(dir, ".qsm-stack/gates.json"), "utf8"));
   expect(gates).toMatchObject({ hooks: { "pre-commit": ["checks"], "pre-push": ["checks"] } });
-  expect(existsSync(join(dir, ".git/hooks/pre-commit"))).toBe(false);
+  expect(existsSync(join(dir, ".githooks/pre-commit"))).toBe(false);
 });
 
 test("an existing file that differs is a question, and merge keeps what it has", () => {
@@ -175,8 +172,8 @@ test("the TUI asks the same questions and its answers file goes through init app
   const dir = projectDir();
   const answers = join(sandboxDir("qsm-stack-answers-"), "answers.json");
 
-  // enter on each of the seven questions takes its recommended option
-  const run = qsmStack(["init", dir, "--answers", answers, "--frames"], "\r".repeat(7));
+  // enter on each of the eight questions takes its recommended option
+  const run = qsmStack(["init", dir, "--answers", answers, "--frames"], "\r".repeat(8));
 
   expect(run.exit).toBe(0);
   expect(run.stdout).toContain("› A new project  recommended");

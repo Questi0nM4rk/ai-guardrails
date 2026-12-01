@@ -1,23 +1,23 @@
 // init, step two: the answers as a list of actions. Pure: it writes nothing, and the plan names
 // every file that will be on disk with its whole content.
 
-import { HOOK_POINTS } from "../engine/registry.ts";
-import { mergeOf, wantedFiles } from "./files.ts";
+import { mergeOf, type WantedFile, wantedFiles } from "./files.ts";
 import { choicesOf, owned } from "./questions.ts";
 import { inDependencyOrder } from "./runner.ts";
 import { STACKS } from "./stacks.ts";
 import type { Action, Answers, RepoFacts } from "./types.ts";
 
 function fileAction(
-  path: string,
-  wanted: string,
+  file: WantedFile,
   existing: string | undefined,
   decision: unknown,
   seed: boolean,
 ): Action {
+  const { path, content: wanted } = file;
   const id = `file:${path}`;
+  const mode = file.executable === true ? { executable: true as const } : {};
   if (existing === undefined) {
-    return { id, kind: "write", path, content: wanted, how: "create" };
+    return { id, kind: "write", path, content: wanted, how: "create", ...mode };
   }
   if (seed) {
     return { id, kind: "keep", path, same: existing === wanted };
@@ -26,7 +26,7 @@ function fileAction(
     return { id, kind: "keep", path, same: true };
   }
   if (decision === "replace") {
-    return { id, kind: "write", path, content: wanted, how: "replace" };
+    return { id, kind: "write", path, content: wanted, how: "replace", ...mode };
   }
   const merged = decision === "merge" ? mergeOf(path, existing, wanted) : null;
   if (merged === null) {
@@ -101,25 +101,10 @@ export function plan(repo: RepoFacts, answers: Answers): Action[] {
   const choices = choicesOf(repo, answers);
   const repository: Action[] = repo.git ? [] : [{ id: "git-init", kind: "git-init" }];
   const files = wantedFiles(repo, choices).map((file) =>
-    fileAction(
-      file.path,
-      file.content,
-      repo.existing[file.path],
-      answers[`file:${file.path}`],
-      owned(repo, file),
-    ),
+    fileAction(file, repo.existing[file.path], answers[`file:${file.path}`], owned(repo, file)),
   );
-  // a hook the project already has is added to only where the answer says so
-  const points = HOOK_POINTS.filter((point) => answers[`git-hook:${point}`] !== "leave");
   const hooks: Action[] = choices.gitHooks
-    ? [
-        {
-          id: "git-hooks",
-          kind: "git-hooks",
-          points,
-          dependsOn: repository.map((action) => action.id),
-        },
-      ]
+    ? [{ id: "git-hooks", kind: "git-hooks", dependsOn: repository.map((action) => action.id) }]
     : [];
   return inDependencyOrder([...repository, ...files, ...setup(repo, choices), ...hooks]);
 }

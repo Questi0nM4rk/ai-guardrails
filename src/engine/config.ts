@@ -18,6 +18,7 @@ import {
   LANGUAGES,
   type Language,
   type LanguageInfo,
+  REGISTRY,
 } from "./registry.ts";
 
 const INTERPRETER_EXTENSION: Readonly<Record<string, string>> = {
@@ -206,6 +207,8 @@ export interface GatesConfig {
   profile?: string;
   /** What a language's code runs on, when it is not the language's default: `{ ts: "browser" }`. */
   targets?: Record<string, string>;
+  /** The checkers the project turned off: never selected, whatever its files hold. */
+  off?: string[];
 }
 
 const DEFAULT_CONFIG: GatesConfig = {
@@ -258,6 +261,19 @@ function targetsOf(path: string, value: unknown): Record<string, string> {
   );
 }
 
+function offOf(path: string, value: unknown): string[] {
+  const names = arrayOf(value);
+  if (names === null) {
+    throw failedConfig(path, "off", "must be a list of checker names");
+  }
+  return names.map((name) => {
+    if (typeof name !== "string" || !REGISTRY.some((spec) => spec.name === name)) {
+      throw failedConfig(path, "off", `names '${String(name)}', which is no checker`);
+    }
+    return name;
+  });
+}
+
 function gatesOf(path: string, point: HookPoint, value: unknown): GateName[] {
   if (value === undefined) {
     return [];
@@ -304,6 +320,7 @@ export function readGatesConfig(repoRoot: string): GatesConfig {
     throw failedConfig(path, "hooks", "must be an object keyed by hook point");
   }
   const targets = raw.targets === undefined ? undefined : targetsOf(path, raw.targets);
+  const off = raw.off === undefined ? undefined : offOf(path, raw.off);
   return {
     hooks: {
       "pre-commit": gatesOf(path, "pre-commit", hooks["pre-commit"]),
@@ -312,6 +329,7 @@ export function readGatesConfig(repoRoot: string): GatesConfig {
     languages: languagesOf(path, raw.languages),
     ...(targets === undefined ? {} : { targets }),
     ...(typeof raw.profile === "string" ? { profile: raw.profile } : {}),
+    ...(off === undefined ? {} : { off }),
   };
 }
 
@@ -331,6 +349,9 @@ export function gatesConfigText(config: GatesConfig): string {
     `  "languages": ${list(config.languages)}`,
     ...(config.targets === undefined ? [] : [`  "targets": ${pairs(config.targets)}`]),
     ...(config.profile === undefined ? [] : [`  "profile": ${JSON.stringify(config.profile)}`]),
+    ...(config.off === undefined || config.off.length === 0
+      ? []
+      : [`  "off": ${list(config.off)}`]),
   ];
   return `{\n${fields.join(",\n")}\n}\n`;
 }

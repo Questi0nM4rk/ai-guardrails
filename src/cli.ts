@@ -112,6 +112,7 @@ const check: Handler = async (call) => {
     {
       at,
       languages: config.languages,
+      ...(config.off === undefined ? {} : { off: config.off }),
       allFindings: flagArg(call, "allFindings"),
       given: stringList(call, "path"),
     },
