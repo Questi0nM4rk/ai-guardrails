@@ -230,12 +230,13 @@ version of `govulncheck` SHALL be read from its binary file (`go version -m`), b
 - **WHEN** the staged `go.mod` says `go 1.99.0` and the checkout's file says `go 1.26.0`
 - **THEN** `check` SHALL exit 4 and name `go 1.99.0`
 
-### Requirement: A reference without a checker's own config is a starting point
+### Requirement: A reference a checker cannot measure is a starting point
 
-When a checker names its own config file (`ownConfig`, such as `.golangci.json`) and the reference
-side lacks it, `check` SHALL treat that checker as having no reference: it says the shipped side's
-counts and finds nothing worse, as for a tree with no commit, because the change that adds the
-config is the first one measured by it.
+When the reference tree, read from git, lacks a checker's own config (`ownConfig`, such as
+`.golangci.json`) or what the checker needs to apply (`appliesWhen`, such as `qsm.json` for
+`contract`), `check` SHALL treat that checker as having no reference: it says the shipped side's
+counts and finds nothing worse, as for a tree with no commit. Whether the judged side has a
+checker's config SHALL be read from that side's tree, never from the checkout on disk.
 
 #### Scenario: init's config and new code in one commit
 
@@ -243,6 +244,17 @@ config is the first one measured by it.
   wrote together with a new Go file
 - **THEN** `check` SHALL exit 0 and name `golangci-lint: 0 -> <count>`, and after that commit a new
   finding SHALL be worse
+
+#### Scenario: The commit that adds qsm.json
+
+- **WHEN** `HEAD` holds a Go CLI under `cmd/` and no `qsm.json`, and the staged tree adds `qsm.json`
+- **THEN** `check` SHALL exit 0 and name `contract: 0 -> <count>`
+
+#### Scenario: A config removed from the index is missing, whatever the disk holds
+
+- **WHEN** `.golangci.json` is removed from the index with `git rm --cached` and its file stays on
+  disk, and a Go file is staged
+- **THEN** `check` SHALL exit 4 and name `.golangci.json` as missing
 
 ### Requirement: One guard serves every project
 

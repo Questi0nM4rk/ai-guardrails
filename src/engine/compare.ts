@@ -626,20 +626,15 @@ async function evalChecker({
   timeoutMs,
   renames,
 }: Evaluation): Promise<CheckerResult> {
-  // a reference without the checker's own config is a starting point, as a tree with no commit
-  // is: the change that adds the config is measured by it for the first time
-  const reference =
-    before !== null &&
-    (spec.ownConfig === undefined || existsSync(join(before.root, spec.ownConfig)));
   const previousPromise: Promise<Score> =
-    !reference || spec.absolute === true
+    before === null || spec.absolute === true
       ? Promise.resolve({ tally: EMPTY_TALLY, output: "" })
       : score(spec, before, timeoutMs);
   const [current, previous] = await Promise.all([score(spec, after, timeoutMs), previousPromise]);
   if (!("tally" in current && "tally" in previous)) {
     return unscored(spec.name, current, previous, timeoutMs);
   }
-  return compared(spec.name, previous, current, renames, reference || spec.absolute === true);
+  return compared(spec.name, previous, current, renames, before !== null || spec.absolute === true);
 }
 
 /** Both sides scored: the ratchet's rule over their tallies. */
@@ -916,7 +911,7 @@ function missingPrerequisiteVerdicts(
       };
     });
 
-  return [...missingBinaryVerdicts, ...unmetVerdicts, ...missingConfigVerdicts(selected, root)];
+  return [...missingBinaryVerdicts, ...unmetVerdicts, ...missingConfigVerdicts(selected, read)];
 }
 
 /** Whether a checker has the config it reads: neither its language's nor its own file is named
@@ -930,9 +925,9 @@ function hasConfig(verdicts: readonly Verdict[]): (spec: CheckSpec) => boolean {
  * One verdict per language of `selected` that has no profile-scaffolded config here, and one per
  * selected checker whose own config file is absent.
  */
-function missingConfigVerdicts(selected: readonly CheckSpec[], root: string): Verdict[] {
+function missingConfigVerdicts(selected: readonly CheckSpec[], read: ReadFile): Verdict[] {
   const languages = [...new Set(selected.map((spec) => spec.language))]
-    .filter((language) => !hasScaffoldedConfig(root, language))
+    .filter((language) => !hasScaffoldedConfig(read, language))
     .map((language) => ({
       check: `${language} config`,
       kind: "missing-config" as const,
@@ -941,7 +936,7 @@ function missingConfigVerdicts(selected: readonly CheckSpec[], root: string): Ve
         `'qsm-stack init', or remove '${language}' from .qsm-stack/gates.json`,
     }));
   const own = selected
-    .filter((spec) => spec.ownConfig !== undefined && !existsSync(join(root, spec.ownConfig)))
+    .filter((spec) => spec.ownConfig !== undefined && read(spec.ownConfig) === null)
     .map((spec) => ({
       check: `${spec.name} config`,
       kind: "missing-config" as const,
@@ -996,6 +991,9 @@ interface RunContext {
   warnings: string[];
   /** How long each checker that scored a side took; a store hit is not a run. */
   timed: Timing[];
+  /** The checkers the reference gives nothing to measure: it lacks their own config, or what they
+   * need to apply. Each is a starting point there, as a tree with no commit is. */
+  unreferenced: ReadonlySet<string>;
 }
 
 /** Stands for the report directory in a stored key: it is new every run. */
@@ -1115,6 +1113,28 @@ function scoredASide(use: StoreUse | undefined): boolean {
   return (use?.shipped.scored ?? 0) + (use?.reference?.scored ?? 0) > 0;
 }
 
+/** The checkers that have nothing to measure on the reference: its own tree lacks their own
+ * config, or what they need to apply. The change that adds it is the first one they measure. */
+function unreferenced(
+  selected: readonly CheckSpec[],
+  root: string,
+  beforeRef: Sha | null,
+): ReadonlySet<string> {
+  if (beforeRef === null) {
+    return new Set();
+  }
+  const read = sideReader(root, { kind: "commit", sha: beforeRef });
+  return new Set(
+    selected
+      .filter(
+        (spec) =>
+          (spec.ownConfig !== undefined && read(spec.ownConfig) === null) ||
+          (spec.appliesWhen !== undefined && !spec.appliesWhen.probe(read)),
+      )
+      .map((spec) => spec.name),
+  );
+}
+
 /** One selected checker over its declared set on both sides; a set holding
  * no file the checker covers on either side is a reported skip, not a run. */
 async function verdictFor(
@@ -1123,8 +1143,9 @@ async function verdictFor(
   set: ReadonlySet<string>,
   context: RunContext,
 ): Promise<Verdict> {
+  const reference = context.unreferenced.has(spec.name) ? null : sides.before;
   const narrowed = {
-    before: sides.before === null ? null : narrow(sides.before, spec, set),
+    before: reference === null ? null : narrow(reference, spec, set),
     after: narrow(sides.after, spec, set),
   };
   if (narrowed.after.files.length === 0 && (narrowed.before?.files.length ?? 0) === 0) {
@@ -1265,6 +1286,7 @@ export async function compareTrees(
       packs,
       warnings,
       timed: [],
+      unreferenced: unreferenced(selected, root, beforeRef),
     };
     const found = await withBeforeAndAfter(root, beforeRef, after, async (before, afterSide) => {
       const bySet = new Map<string, ReadonlySet<string>>([
@@ -1343,7 +1365,7 @@ export async function checkInPlace(
   // A generated file is outside the quality checkers, never the safety ones, as at a commit.
   const generated = generatedPaths(root, [file]).has(file);
   const covering = selected.filter((spec) => !generated || spec.guardsSafety === true);
-  const unconfigured = missingConfigVerdicts(covering, root);
+  const unconfigured = missingConfigVerdicts(covering, read);
   const log = [...skipVerdicts, ...unconfigured].map(headline);
   const runnable = covering.filter(hasConfig(unconfigured));
   const left = leftOf(options.deadlineMs);

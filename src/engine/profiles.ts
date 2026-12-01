@@ -1,9 +1,7 @@
 // Scaffolded per-tool configs.
 
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { PROFILE_DATA } from "./profiles-data.ts";
-import { isConfigless, LANGUAGES, type Language } from "./registry.ts";
+import { isConfigless, LANGUAGES, type Language, type ReadFile } from "./registry.ts";
 
 export function listProfiles(): string[] {
   return Object.keys(PROFILE_DATA).toSorted();
@@ -59,11 +57,11 @@ export function profileFiles(
   return out;
 }
 
-/** Whether `root` already carries a config file this or any shipped profile
+/** Whether the side `read` reads already carries a config file this or any shipped profile
  * would put there for `language` — the check that stands behind "a selected
  * language has no scaffolded config": a language declared configless always
  * passes, since there is nothing to scaffold. */
-export function hasScaffoldedConfig(root: string, language: Language): boolean {
+export function hasScaffoldedConfig(read: ReadFile, language: Language): boolean {
   if (isConfigless(language)) {
     return true;
   }
@@ -77,5 +75,5 @@ export function hasScaffoldedConfig(root: string, language: Language): boolean {
     // no profile ships anything for this language at all
     return true;
   }
-  return [...names].some((name) => existsSync(join(root, name)));
+  return [...names].some((name) => read(name) !== null);
 }

@@ -83,6 +83,8 @@ Each line ends in working code and names its proof. Order is dependency order.
 
 ## 10. The shell-ast rewrite on its real tree
 
-- [x] 10.1 `src/engine/compare.ts`: a reference without a checker's own config is a starting point.
-      Proof: init's config and a new Go file staged over a `HEAD` with Go code and no
-      `.golangci.json` give `check` 0 at pre-commit and pre-push; a later `os` import is worse.
+- [x] 10.1 `src/engine/{compare,profiles}.ts`: a reference that lacks a checker's own config or
+      what it needs to apply is a starting point, read from the reference's git tree; the judged
+      side's configs are read from its tree, not the disk. Proof: init's config with a new Go file,
+      and `qsm.json` added alone, give `check` 0; a config removed from the index with its file
+      on disk is missing (exit 4); a staged config whose file is deleted is measured.
