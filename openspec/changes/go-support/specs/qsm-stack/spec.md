@@ -182,6 +182,31 @@ no network: it writes the profile's configs and the gate selection.
 - **WHEN** `init apply` runs with `use` `existing` in a repository that holds `.go` files
 - **THEN** no `.go` file, no `go.mod` and no `go.sum` SHALL be created, replaced or merged
 
+### Requirement: An existing Go repository is asked its kinds
+
+When an existing repository has a `go.mod` that names its module, `init` SHALL ask the kinds
+(`kinds:go`) and write the `depguard` rules of the chosen kinds into `.golangci.json`, without the
+rule on test imports, because an existing repository's tests keep the modules they already use.
+
+#### Scenario: An existing Go library gets its import rule
+
+- **WHEN** `init apply` runs with `use` `existing` and `kinds:go` `["library"]` in a repository
+  whose `go.mod` names a module, and a staged change then imports a third-party module in the
+  library's code
+- **THEN** `check` SHALL exit 3 and name the `depguard` finding
+
+### Requirement: A Go checker is judged by the side's own go.mod, and its version costs no network
+
+The `go.mod` that decides whether a Go checker applies, and which Go version it asks for, SHALL be
+the judged side's: the staged one at a commit, the pushed one at a push, never the checkout's. The
+version of `govulncheck` SHALL be read from its binary file (`go version -m`), because
+`govulncheck -version` asks the vulnerability database over the network.
+
+#### Scenario: The staged go.mod decides, not the checkout's
+
+- **WHEN** the staged `go.mod` says `go 1.99.0` and the checkout's file says `go 1.26.0`
+- **THEN** `check` SHALL exit 4 and name `go 1.99.0`
+
 ### Requirement: One guard serves every project
 
 qsm-stack SHALL build one guard binary, `qsm-stack-guard`, from its one rule file with the profile
@@ -221,7 +246,78 @@ last command succeeded.
 - **THEN** the commands whose file exists SHALL not run, the rest SHALL run, and the marker SHALL
   be written after the last one succeeded
 
+### Requirement: Each caller reads the outcome by one written table
+
+The six outcomes are the one set of codes. Each caller that turns an outcome into a decision of
+its own SHALL do it by this table, and by no other rule:
+
+| outcome | exit | git hook | session stop rule of the guard |
+| --- | --- | --- | --- |
+| `ok` | 0 | passes | says nothing, or the warnings |
+| `failed` | 1 | blocks | warns |
+| `usage` | 2 | blocks | warns |
+| `worse` | 3 | blocks | denies the stop |
+| `missing` | 4 | blocks | warns |
+| `blocked` | 5 | blocks | warns |
+
+#### Scenario: A worse push blocks through git
+
+- **WHEN** the pre-push gate ends `worse`
+- **THEN** `qsm-stack hook pre-push` SHALL exit 3, the installed hook line SHALL end `|| exit 1`
+  because git reads only whether a hook exited 0, git SHALL refuse the push, and stderr SHALL
+  name the gate
+
 ## MODIFIED Requirements
+
+### Requirement: Contract 2, six outcomes, one exit code each, one JSON shape
+
+Every run of the binary SHALL end in one of six outcomes, and each outcome has one exit code:
+
+| code | exit |
+| --- | --- |
+| `ok` | 0 |
+| `failed` | 1 |
+| `usage` | 2 |
+| `worse` | 3 |
+| `missing` | 4 |
+| `blocked` | 5 |
+
+A run a signal ended keeps the signal's exit, 128 to 255. With `--json` the binary SHALL print
+exactly one line on stdout, a JSON object with exactly these keys: `code` (one of the six), `exit`
+(the process exit), `reason` (the code's fixed line), `message` (string), `warnings` (list of
+strings), `data` (any value or null). This holds for every call, a request for help included.
+Without `--json`, a non-ok outcome SHALL print nothing on stdout and, on stderr, `<code>: <message>`
+for a message of one line; a message of several lines is printed whole, followed by the line
+`<code>: <reason>`.
+
+#### Scenario: The envelope of a wrong call
+
+- **WHEN** the binary runs `nope --json`
+- **THEN** stdout SHALL be one line that parses to
+  `{"code":"usage","exit":2,"reason":…,"message":…,"warnings":[],"data":{"next":"run <bin> --help"}}`
+  and the process
+  SHALL exit 2
+
+#### Scenario: The exit follows the code
+
+- **WHEN** any run prints an envelope
+- **THEN** the process exit SHALL equal the envelope's `exit`, and `exit` SHALL be the table's
+  value for `code`
+
+### Requirement: Contract 3, an error carries a code, a message and a next step
+
+Every non-ok outcome SHALL carry a message that is not empty. A `usage` outcome SHALL print the
+help of the verb it failed on to stderr, and its `data.next` SHALL name the help call
+(`run <bin> <verb> --help`). Every other non-ok outcome SHALL carry the one thing to do next as
+`data.next`, printed in text mode as a line `next: …`. A
+failure names the exact place it failed (the field path, the argument, the file) and never a cut
+dump of the input.
+
+#### Scenario: A missing prerequisite names its next step
+
+- **WHEN** a verb ends `missing`
+- **THEN** `data.next` SHALL be a non-empty string, and text mode SHALL print it as `next: …`
+
 
 ### Requirement: Init creates a project that keeps the contracts
 

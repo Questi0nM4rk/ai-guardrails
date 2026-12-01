@@ -204,11 +204,15 @@ const hook: Handler = async (call) => {
     allow: process.env["QSM_STACK_ALLOW"]?.trim(),
   });
   reportGateOutcomes(name, outcomes);
-  const code = gatesCode(outcomes);
+  const gates = gatesCode(outcomes);
+  const failed = outcomes.filter((outcome) => outcome.status === "failed");
+  // a failure that is only measured regressions is worse, exit 3, as `check` ends it
+  const regression = failed.every((outcome) => outcome.regression === true);
+  const code = gates === "failed" && regression ? "worse" : gates;
   if (code === "ok") {
     return ok({ hook: name, root, outcomes });
   }
-  const deciding = outcomes.filter((outcome) => outcome.status === code);
+  const deciding = outcomes.filter((outcome) => outcome.status === gates);
   const message = deciding.map((outcome) => outcome.gate).join(", ");
   return fail(code, message, { hook: name, root, outcomes, next: nextAfter(name, outcomes) });
 };

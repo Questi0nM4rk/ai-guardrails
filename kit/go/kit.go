@@ -132,29 +132,29 @@ func checked(result Result) Result {
 }
 
 func dispatch(bin string, verbs []Verb, words []string, stderr io.Writer) Result {
-	usage := func(message, help string) Result {
+	usage := func(message, help, call string) Result {
 		// the help goes to stderr in both modes, so a person sees what the call should be
 		if _, err := io.WriteString(stderr, "usage: "+message+"\n\n"+help); err != nil {
 			return Result{Code: Failed, Message: err.Error(), Data: map[string]any{"next": "check where stderr goes"}}
 		}
-		return Result{Code: Usage, Message: message, Data: map[string]any{"next": "run " + bin + " --help"}}
+		return Result{Code: Usage, Message: message, Data: map[string]any{"next": "run " + call + " --help"}}
 	}
 	if len(words) == 0 {
-		return usage("no verb given", helpOf(bin, verbs))
+		return usage("no verb given", helpOf(bin, verbs), bin)
 	}
 	if words[0] == "--help" {
 		return Result{Code: OK, Message: strings.TrimSuffix(helpOf(bin, verbs), "\n")}
 	}
 	verb, found := find(verbs, words[0])
 	if !found {
-		return usage("unknown verb '"+words[0]+"'", helpOf(bin, verbs))
+		return usage("unknown verb '"+words[0]+"'", helpOf(bin, verbs), bin)
 	}
 	call, err := parse(verb, words[1:])
 	if errors.Is(err, errHelp) {
 		return Result{Code: OK, Message: strings.TrimSuffix(verbHelp(bin, verb), "\n")}
 	}
 	if err != nil {
-		return usage(err.Error(), verbHelp(bin, verb))
+		return usage(err.Error(), verbHelp(bin, verb), bin+" "+verb.Name)
 	}
 	result, err := verb.Run(call)
 	if err != nil {

@@ -390,6 +390,8 @@ writeFileSync(
     gates: ["checks"],
     "git-hooks": "skip",
     harnesses: [],
+    // shell-ast's processor is a library: its code gets the library's import rule
+    "kinds:go": ["library"],
   }),
 );
 const converted = run(["qsm-stack", "init", "apply", copied, "--answers", answersFile], {

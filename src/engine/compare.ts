@@ -16,7 +16,7 @@ import type { Finding, Tally } from "./findings.ts";
 import { say } from "../../lib/fs.ts";
 import { onPath } from "../../lib/outcome.ts";
 import { isErrno } from "./errors.ts";
-import { type Sha, scratchEnv, type TreeSide } from "./gitref.ts";
+import { git, type Sha, scratchEnv, type TreeSide } from "./gitref.ts";
 import { hasScaffoldedConfig } from "./profiles.ts";
 import { type Spawned, spawnAsync, timedOut } from "./process.ts";
 import { recordRun, type Timing } from "./timings.ts";
@@ -26,6 +26,7 @@ import {
   JOBS,
   type Language,
   type LocalRules,
+  type ReadFile,
   type ComparedPoint,
   type Point,
   POINTS,
@@ -86,6 +87,23 @@ function withSide<T>(root: string, side: TreeSide, fn: (side: Side) => Promise<T
 }
 
 /** Every path the tree of `side` holds, or null when git could not list it. */
+/** The reader of the side a run judges: a staged or a pushed go.mod decides, not the checkout's. */
+function sideReader(root: string, side: TreeSide): ReadFile {
+  const at = side.kind === "index" ? ":" : `${side.sha}:`;
+  return (path) => {
+    const shown = git(root, ["show", `${at}${path}`]);
+    return shown.status === 0 ? shown.stdout : null;
+  };
+}
+
+/** The reader of the checkout itself, for a check of one file in place. */
+function fileReader(root: string): ReadFile {
+  return (path) => {
+    const file = join(root, path);
+    return existsSync(file) ? readFileSync(file, "utf8") : null;
+  };
+}
+
 function sidePaths(root: string, side: TreeSide): string[] | null {
   return side.kind === "index"
     ? indexPaths(root)
@@ -343,27 +361,16 @@ async function scoreFiles(
   const argsFor = (files: readonly string[]) => spec.args(files, side.root, undefined, side.rules);
   const { reportFile } = spec;
   const perFile = spec.eachFile === true && spec.groupBy === undefined;
-  const inOwnDir = (files: readonly string[]): Promise<Score> =>
-    withScratchDir(REPORT_SCRATCH_PREFIX, (dir) =>
-      readOne({
-        spec,
-        root: side.root,
-        args: spec.args(files, side.root, dir, side.rules),
-        timeoutMs,
-      }),
-    );
   const scoreOf = (files: readonly string[]): Promise<Score> =>
-    spec.ownDir === true
-      ? inOwnDir(files)
-      : reportFile === undefined
-        ? readOne({
-            spec,
-            root: side.root,
-            args: argsFor(files),
-            timeoutMs,
-            ...(perFile ? { where: `${files[0]}: ` } : {}),
-          })
-        : scoreWithReport(spec, reportFile, side, files, timeoutMs);
+    reportFile === undefined
+      ? readOne({
+          spec,
+          root: side.root,
+          args: argsFor(files),
+          timeoutMs,
+          ...(perFile ? { where: `${files[0]}: ` } : {}),
+        })
+      : scoreWithReport(spec, reportFile, side, files, timeoutMs);
   const groups = groupsOf(spec, side);
   const scores = await mapLimit(groups, JOBS, (files) => through(files, () => scoreOf(files)));
   return merged(groups, scores, perFile);
@@ -736,6 +743,7 @@ type Applicable = { spec: CheckSpec } | { spec: CheckSpec; skip: string };
 
 function applicability(
   root: string,
+  read: ReadFile,
   spec: CheckSpec,
   changed: readonly string[],
   scope: { at: Point; languages: readonly Language[] | undefined },
@@ -754,7 +762,7 @@ function applicability(
       skip: `${spec.name} covers ${covered} changed file(s) but language '${spec.language}' is off in .qsm-stack/gates.json`,
     };
   }
-  if (spec.appliesWhen !== undefined && !spec.appliesWhen.probe(root)) {
+  if (spec.appliesWhen !== undefined && !spec.appliesWhen.probe(read)) {
     return {
       spec,
       skip: `${spec.name} covers ${covered} changed file(s) but needs ${spec.appliesWhen.needs}`,
@@ -773,12 +781,24 @@ interface Probe {
   version: string | null;
 }
 
+/** How a binary is asked its version: by arguments to itself, or by a command over its file. */
+type VersionCall =
+  | { args: readonly string[] }
+  | { fromFile: readonly string[]; env: Readonly<Record<string, string>> };
+
 async function probeBinary(
   binary: string,
-  versionArgs: readonly string[],
+  version: VersionCall,
   timeoutMs: number,
 ): Promise<Probe> {
-  const r = await spawnAsync(tmpdir(), binary, [...versionArgs], timeoutMs);
+  const file = "fromFile" in version ? Bun.which(binary) : binary;
+  if (file === null) {
+    return { present: false, timedOut: false, timeoutMs, version: null };
+  }
+  const [command = binary, ...args] =
+    "fromFile" in version ? [...version.fromFile, file] : [binary, ...version.args];
+  const env = "fromFile" in version ? { ...process.env, ...version.env } : process.env;
+  const r = await spawnAsync(tmpdir(), command, args, timeoutMs, env);
   const said = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
   const present = !r.error;
   return {
@@ -797,12 +817,17 @@ async function probeAll(
 ): Promise<ReadonlyMap<string, Probe>> {
   // one probe per binary, asked for its version the way its checkers name
   const binaries = new Map(
-    selected.map((spec) => [spec.binary, spec.versionArgs ?? ["--version"]]),
+    selected.map((spec): [string, VersionCall] => [
+      spec.binary,
+      spec.versionFromFile === undefined
+        ? { args: spec.versionArgs ?? ["--version"] }
+        : { fromFile: spec.versionFromFile, env: spec.env ?? {} },
+    ]),
   );
   const probes = await Promise.all(
-    [...binaries].map(async ([binary, versionArgs]): Promise<[string, Probe]> => [
+    [...binaries].map(async ([binary, version]): Promise<[string, Probe]> => [
       binary,
-      await probeBinary(resolveBinary(root, binary), versionArgs, timeoutMs),
+      await probeBinary(resolveBinary(root, binary), version, timeoutMs),
     ]),
   );
   return new Map(probes);
@@ -831,11 +856,12 @@ interface Selection {
  */
 function selectApplicable(
   root: string,
+  read: ReadFile,
   registry: readonly CheckSpec[],
   changed: readonly string[],
   scope: { at: Point; languages: readonly Language[] | undefined },
 ): Selection {
-  const applicable = registry.map((spec) => applicability(root, spec, changed, scope));
+  const applicable = registry.map((spec) => applicability(root, read, spec, changed, scope));
   const skipped = applicable.filter(
     (a): a is { spec: CheckSpec; skip: string } => a !== null && "skip" in a,
   );
@@ -857,10 +883,11 @@ function selectApplicable(
 function missingPrerequisiteVerdicts(
   selected: readonly CheckSpec[],
   root: string,
+  read: ReadFile,
   probes: ReadonlyMap<string, Probe>,
 ): Verdict[] {
   const unmetVerdicts: Verdict[] = selected.flatMap((spec): Verdict[] => {
-    const why = probes.get(spec.binary)?.present === true ? (spec.unmet?.(root) ?? null) : null;
+    const why = probes.get(spec.binary)?.present === true ? (spec.unmet?.(read) ?? null) : null;
     return why === null ? [] : [{ check: spec.name, kind: "missing-binary", summary: why }];
   });
   const missingBinaryVerdicts: Verdict[] = selected
@@ -1186,8 +1213,11 @@ export async function compareTrees(
   ];
 
   const { at, targetMs, timeoutMs, probeTimeoutMs } = runLimits(options);
+  // what decides whether a checker applies is the judged side's own files
+  const read = sideReader(root, after);
   const { selected: applicable, skipVerdicts } = selectApplicable(
     root,
+    read,
     options.registry ?? REGISTRY,
     changed,
     { at, languages: options.languages },
@@ -1198,7 +1228,7 @@ export async function compareTrees(
   }
 
   const probes = await probeAll(applicable, root, probeTimeoutMs);
-  const missingVerdicts = missingPrerequisiteVerdicts(applicable, root, probes);
+  const missingVerdicts = missingPrerequisiteVerdicts(applicable, root, read, probes);
   // A binary that is missing or slow to answer takes its own checkers out of the run, never the
   // run: the others still measure, and its verdict stands beside theirs. A language without its
   // config has nothing to measure with.
@@ -1294,10 +1324,17 @@ export async function checkInPlace(
     fetchPack?: FetchPack;
   },
 ): Promise<InPlace> {
-  const { selected, skipVerdicts } = selectApplicable(root, options.registry ?? REGISTRY, [file], {
-    at: "edit",
-    languages: options.languages,
-  });
+  const read = fileReader(root);
+  const { selected, skipVerdicts } = selectApplicable(
+    root,
+    read,
+    options.registry ?? REGISTRY,
+    [file],
+    {
+      at: "edit",
+      languages: options.languages,
+    },
+  );
   // A generated file is outside the quality checkers, never the safety ones, as at a commit.
   const generated = generatedPaths(root, [file]).has(file);
   const covering = selected.filter((spec) => !generated || spec.guardsSafety === true);

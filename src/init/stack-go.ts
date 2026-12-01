@@ -18,6 +18,8 @@ function packageOf(module: string): string {
 interface GoOffer extends Offer {
   /** modules imported by the library's test files */
   readonly testModules?: readonly string[];
+  /** modules imported by the binary's own code under cmd/ */
+  readonly modules?: readonly string[];
   /** tools run as `go tool -modfile=tools/go.mod <name>` */
   readonly tools?: readonly string[];
   readonly files: (p: GoProject) => WantedFile[];
@@ -249,6 +251,74 @@ func BenchmarkWords(b *testing.B) {
     use: () => [],
   },
   {
+    id: "bubbletea",
+    label: "Bubble Tea",
+    reason:
+      "charm.land/bubbletea/v2: a terminal UI for the binary, one model that a test drives without a terminal",
+    kinds: ["cli"],
+    recommended: false,
+    modules: ["charm.land/bubbletea/v2"],
+    files: (p) => [
+      {
+        path: `cmd/${p.name}/tui.go`,
+        content: `package main
+
+import (
+	"strconv"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// counter is a Bubble Tea model: up and down change the count, q quits.
+// Run it with tea.NewProgram(counter{}).Run() from a verb of your own.
+type counter struct{ count int }
+
+func (c counter) Init() tea.Cmd { return nil }
+
+func (c counter) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	key, isKey := msg.(tea.KeyPressMsg)
+	if !isKey {
+		return c, nil
+	}
+	switch key.String() {
+	case "up":
+		c.count++
+	case "down":
+		c.count--
+	case "q", "ctrl+c":
+		return c, tea.Quit
+	}
+	return c, nil
+}
+
+func (c counter) View() tea.View {
+	return tea.NewView("count: " + strconv.Itoa(c.count) + " (up, down, q)\\n")
+}
+`,
+      },
+      {
+        path: `cmd/${p.name}/tui_test.go`,
+        content: `package main
+
+import (
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+func TestCounterCountsAKeyPress(t *testing.T) {
+	var model tea.Model = counter{}
+	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if got := model.View().Content; got != "count: 1 (up, down, q)\\n" {
+		t.Fatalf("after up the view is %q", got)
+	}
+}
+`,
+      },
+    ],
+    use: () => [],
+  },
+  {
     id: "goreleaser",
     label: "GoReleaser",
     reason: "a .goreleaser.yaml for one static binary; the version comes from the build info",
@@ -301,7 +371,7 @@ function chosen(p: GoProject): GoOffer[] {
  * library's code the standard library and the module itself, its tests also the modules the
  * chosen offers bring; the rest of `cmd/` has no rule. A pure library also may not call what
  * IMPURE_CALLS names, in its code and nowhere else. */
-function golangci(p: GoProject): string {
+function golangci(p: GoProject, adopted = false): string {
   const testModules = chosen(p).flatMap((offer) => offer.testModules ?? []);
   const pure = p.library && p.offers.includes("pure");
   const deny = IMPURE.map((pkg) => ({ pkg, desc: "the library reads, runs and opens nothing" }));
@@ -330,7 +400,9 @@ function golangci(p: GoProject): string {
         depguard: {
           rules: {
             ...(p.cli ? { kit } : {}),
-            ...(p.library ? { library, "library-tests": libraryTests } : {}),
+            // an existing repository's tests keep the modules they already use
+            ...(p.library ? { library } : {}),
+            ...(p.library && !adopted ? { "library-tests": libraryTests } : {}),
           },
         },
         // with types, an alias such as clock.Now is still time.Now
@@ -548,7 +620,9 @@ function setup(project: Project): Command[] {
   const p = goProject(project);
   const offers = chosen(p);
   const tools = latest(offers.flatMap((offer) => offer.tools ?? []));
-  const modules = latest(offers.flatMap((offer) => offer.testModules ?? []));
+  const modules = latest(
+    offers.flatMap((offer) => [...(offer.modules ?? []), ...(offer.testModules ?? [])]),
+  );
   return [
     { argv: ["go", "mod", "init", p.module], cwd: ".", env: LOCAL, creates: "go.mod" },
     { argv: ["go", "mod", "edit", `-go=${p.version}`], cwd: ".", env: LOCAL },
@@ -599,6 +673,18 @@ export const GO_STACK: Stack = {
   marker: ".qsm-stack/setup-go",
   files,
   setup,
+  adopt: (existing, kinds) => {
+    const module = /^\s*module\s+"?([^"\s]+)"?/m.exec(existing["go.mod"] ?? "")?.[1];
+    if (module === undefined) {
+      return null;
+    }
+    // no kind means no import rule: depguard with no rule would allow the standard library only
+    if (kinds.length === 0) {
+      return [];
+    }
+    const p = goProject({ name: "", module, version: "", kinds, offers: [] });
+    return [{ path: ".golangci.json", content: golangci(p, true) }];
+  },
   refuse: (project) => {
     const pkg = packageOf(project.module);
     return project.kinds.includes("library") && GO_KEYWORDS.has(pkg)

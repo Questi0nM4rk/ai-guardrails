@@ -14,6 +14,8 @@ export interface Choices {
   readonly use: "new" | "existing";
   /** the new project and the stack language it is written in; null for an existing one */
   readonly created: { readonly language: Language; readonly project: Project } | null;
+  /** the kinds chosen for each language of an existing repository its stack adopts */
+  readonly adopted: readonly { readonly language: Language; readonly kinds: readonly string[] }[];
   readonly languages: readonly Language[];
   readonly profile: string;
   /** a language's target when it is not the default one: `{ ts: "browser" }` */
@@ -51,6 +53,9 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     ...(choices.created === null
       ? []
       : (STACKS[choices.created.language]?.files(choices.created.project) ?? [])),
+    ...choices.adopted.flatMap(
+      ({ language, kinds }) => STACKS[language]?.adopt?.(repo.existing, kinds) ?? [],
+    ),
     ...profileFiles(choices.profile, ["docs", "multi", ...choices.languages], choices.targets).map(
       ({ file, content }) => ({ path: file, content }),
     ),

@@ -76,6 +76,7 @@ add its line to the `depguard` rule. `init` is not run again for it.
 | `gremlins` | all | the tool `gremlins` (mutation testing; v0.5.1, from 2024) | no |
 | `apidiff` | library | the tool `apidiff`, and the command that compares with the last tag | yes |
 | `pure` | library | `depguard` denies `os`, `os/exec`, `net`, `syscall`, `unsafe`, `plugin`, `math/rand` in the library's non-test files | no |
+| `bubbletea` | cli | `charm.land/bubbletea/v2`, a model in `cmd/<name>/tui.go` and a test that drives it without a terminal | no |
 | `goreleaser` | cli | `.goreleaser.yaml` for one static binary; the version comes from `debug.ReadBuildInfo`, never from `-ldflags` | no |
 
 Each module offer writes one file that uses its module, because `go mod tidy` removes a module
@@ -85,7 +86,9 @@ nothing imports.
 
 Three scopes, measured with `golangci-lint` 2.15.0: the library's non-test files may import the
 standard library, the module itself and the chosen non-test modules (none of the offers); its test
-files add the chosen test modules; `cmd/` has no rule. `pure` adds the deny list to the first scope.
+files add the chosen test modules; `cmd/` has no rule, so a module the binary imports
+(`bubbletea`) needs none. An existing repository gets the first scope only: its tests keep the
+modules they already use. `pure` adds the deny list to the first scope.
 
 ## The checkers
 
@@ -134,7 +137,8 @@ names `qsm-stack-guard`. Its rules deny only the bypasses of the gates (`--no-ve
 For a new project: the language it is written in (exactly one stack language among the chosen
 ones), `module:go` (kind `text`, the directory's name recommended), `kinds:go` and `offers:go`
 (kind `many`). An existing repository gets the profile's configs and the gate selection; `init`
-reads its `go.mod` and writes no Go file.
+reads its `go.mod`, asks `kinds:go` when the file names a module, writes those kinds' import rules,
+and writes no Go file.
 
 ## Failure behaviour
 

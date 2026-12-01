@@ -357,7 +357,12 @@ export function checksOutcome(
       remedy: [sizes, ...describeVerdicts(blocked)],
     };
   }
-  return pass("checks", [sizes, ...warned.map((v) => `warning: ${v.summary}`)].join("; "));
+  // what each checker counted, as `qsm-stack check` says it, so a pass shows what was measured
+  const measured = verdicts.filter((v) => v.kind === "measured").map((v) => v.summary);
+  return pass(
+    "checks",
+    [sizes, ...measured, ...warned.map((v) => `warning: ${v.summary}`)].join("; "),
+  );
 }
 
 /** What a hook run comes to: a failed gate over a blocked one over ok. */

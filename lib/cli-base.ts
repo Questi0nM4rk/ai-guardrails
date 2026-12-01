@@ -3,6 +3,7 @@ import {
   exitOf,
   exitOfOutcome,
   fail,
+  isRecord,
   ok,
   type Outcome,
   renderJson,
@@ -481,16 +482,19 @@ function checkHandlers(
 }
 
 /** A usage message on stderr with the relevant help; under --json the
- * envelope on stdout too. Exit 2 either way. */
+ * envelope on stdout too, its data gaining the help call as its next step. Exit 2 either way. */
 async function respondUsage(
   outcome: Outcome,
   help: string,
+  next: string,
   json: boolean,
   io: CliIo,
 ): Promise<number> {
+  const message = outcome.message ?? "";
   await said();
-  await io.stderr(`usage: ${outcome.message ?? ""}\n\n${help}`);
-  return json ? emit(outcome, true, io) : exitOf("usage");
+  await io.stderr(`usage: ${message}\n\n${help}`);
+  const data = isRecord(outcome.data) ? { ...outcome.data, next } : { next };
+  return json ? emit(fail("usage", message, data), true, io) : exitOf("usage");
 }
 
 /** The handler of a parsed verb; checkHandlers has already refused a declared verb without one. */
@@ -538,13 +542,15 @@ export async function runCli(
       parsed.verb === undefined
         ? renderHelp(manifest, bin)
         : renderVerbHelp(manifest, bin, parsed.verb);
-    return respondUsage(fail("usage", parsed.message), help, argv.includes("--json"), io);
+    const next = `run ${bin}${parsed.verb === undefined ? "" : ` ${parsed.verb}`} --help`;
+    return respondUsage(fail("usage", parsed.message), help, next, argv.includes("--json"), io);
   }
   const outcome = await callHandler(handlerOf(handlers, bin, parsed.call.verb), parsed.call);
   if (outcome.code === "usage") {
     // a call the handler found wrong gets the verb's help, as one the parser found wrong does
     const help = renderVerbHelp(manifest, bin, parsed.call.verb);
-    return respondUsage(outcome, help, parsed.call.json, io);
+    const next = `run ${bin} ${parsed.call.verb} --help`;
+    return respondUsage(outcome, help, next, parsed.call.json, io);
   }
   return emit(outcome, parsed.call.json, io);
 }

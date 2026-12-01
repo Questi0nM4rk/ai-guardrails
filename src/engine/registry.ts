@@ -1,7 +1,7 @@
 // The check registry: one data table, language -> binary -> invocation -> parser -> install hint.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import {
@@ -256,6 +256,9 @@ function reportDirOf(reportDir: string | undefined): string {
 /** Each rule pack a run fetched, by name, to the local file holding it. */
 export type LocalRules = ReadonlyMap<string, string>;
 
+/** A file of the side being judged, by its repository path, or null when that side lacks it. */
+export type ReadFile = (path: string) => string | null;
+
 /** What a checker's args builder is handed: the files it covers under
  * `root` (also the cwd), plus a fresh temp dir when `reportFile` is set,
  * plus the local copy of each of its `packs` the run could fetch. A tool
@@ -285,7 +288,7 @@ interface Scoring {
    * Extra applicability probe beyond extension match, with the condition in words: a probe that
    * answers no in silence reads the same as a checker that found nothing.
    */
-  appliesWhen?: { needs: string; probe: (root: string) => boolean };
+  appliesWhen?: { needs: string; probe: (read: ReadFile) => boolean };
 }
 
 /** The files a checker is handed, computed once per run (lib/compare.ts):
@@ -338,14 +341,14 @@ export type CheckSpec = {
   notStored?: string;
   /** How the binary names its version, where `--version` is not the way: `go version`. */
   versionArgs?: readonly string[];
+  /** A command that reads the version from the binary file, given its path as the last argument,
+   * where asking the binary would reach the network: `govulncheck -version` asks the database. */
+  versionFromFile?: readonly string[];
   /** Variables the tool runs with, beside the run's own. */
   env?: Readonly<Record<string, string>>;
   /** Why the binary on PATH cannot serve this repository, or null when it can: such a checker is
    * missing, as one whose binary is absent. */
-  unmet?: (root: string) => string | null;
-  /** The args builder is handed a fresh directory of the run's own, removed after it: where a tool
-   * writes what nobody reads. */
-  ownDir?: true;
+  unmet?: (read: ReadFile) => string | null;
   /** Compared with no reference: any finding is worse, whoever brought it. It runs whenever its
    * point runs, whatever changed. */
   absolute?: true;
@@ -419,7 +422,7 @@ const GO_MODULE = {
   versionArgs: ["version"],
   appliesWhen: {
     needs: "a go.mod at the repository root",
-    probe: (root: string) => existsSync(join(root, "go.mod")),
+    probe: (read: ReadFile) => read("go.mod") !== null,
   },
   unmet: goTooOld,
 } as const;
@@ -496,7 +499,7 @@ const SPECS: readonly CheckSpec[] = [
     count: (stdout, _stderr, exitCode) => countDiagnosticLines(stdout, exitCode),
     appliesWhen: {
       needs: "a qsm.json at the repository root",
-      probe: (root) => existsSync(join(root, "qsm.json")),
+      probe: (read) => read("qsm.json") !== null,
     },
   },
   {
@@ -546,7 +549,7 @@ const SPECS: readonly CheckSpec[] = [
     count: countTsc,
     appliesWhen: {
       needs: "a tsconfig.json at the repository root",
-      probe: (root) => existsSync(join(root, "tsconfig.json")),
+      probe: (read) => read("tsconfig.json") !== null,
     },
   },
   {
@@ -581,9 +584,9 @@ const SPECS: readonly CheckSpec[] = [
     count: countDepcruise,
     appliesWhen: {
       needs: "a .dependency-cruiser config at the repository root",
-      probe: (root) =>
+      probe: (read) =>
         [".dependency-cruiser.js", ".dependency-cruiser.cjs", ".dependency-cruiser.json"].some(
-          (config) => existsSync(join(root, config)),
+          (config) => read(config) !== null,
         ),
     },
   },
@@ -926,10 +929,9 @@ const SPECS: readonly CheckSpec[] = [
     binary: "go",
     install: GO_INSTALL,
     configFiles: GO_FILES,
-    // a module of one main package would write its binary into the tree: it goes into the run's
-    // own directory instead
-    ownDir: true,
-    args: (_files, _root, dir) => ["build", "-o", `${reportDirOf(dir)}/`, "./..."],
+    // -o /dev/null links every main package and writes nothing: a module of one main package
+    // would write its binary into the tree, and -o <dir>/ refuses a module with no main package
+    args: () => ["build", "-o", "/dev/null", "./..."],
     count: (_stdout, stderr, exitCode) => countGoBuild(stderr, exitCode),
   },
   {
@@ -966,7 +968,7 @@ const SPECS: readonly CheckSpec[] = [
     points: FROM_PUSH,
     binary: "govulncheck",
     install: goInstall("golang.org/x/vuln/cmd/govulncheck@latest"),
-    versionArgs: ["-version"],
+    versionFromFile: ["go", "version", "-m"],
     configFiles: GO_FILES,
     guardsSafety: true,
     absolute: true,
@@ -1001,7 +1003,7 @@ const SPECS: readonly CheckSpec[] = [
     // clippy lints a cargo project, not loose files.
     appliesWhen: {
       needs: "a Cargo.toml at the repository root",
-      probe: (root) => existsSync(join(root, "Cargo.toml")),
+      probe: (read) => read("Cargo.toml") !== null,
     },
     args: () => ["clippy", "--message-format=json", "--quiet", "--", ...CLIPPY_LINTS],
     count: (stdout, _stderr, exitCode) => countClippy(stdout, exitCode),
@@ -1221,15 +1223,13 @@ function versionOf(text: string): readonly number[] | null {
 }
 
 /** Why the go on PATH cannot build this module: go.mod asks for a newer one. */
-function goTooOld(root: string): string | null {
-  let mod: string;
-  try {
-    mod = readFileSync(join(root, "go.mod"), "utf8");
-  } catch {
+function goTooOld(read: ReadFile): string | null {
+  const mod = read("go.mod");
+  if (mod === null) {
     return null;
   }
   // the directive may carry a comment: `go 1.99.0 // minimum version`
-  const line = /^go\s+(\d[^\s/]*)/m.exec(mod);
+  const line = /^\s*go\s+(\d[^\s/]*)/m.exec(mod);
   const wanted = line === null ? null : versionOf(line[1] ?? "");
   const local = localGo();
   if (wanted === null || local === null) {

@@ -59,6 +59,12 @@ export interface Stack {
   readonly refuse?: (project: Project) => string[];
   readonly files: (project: Project) => WantedFile[];
   readonly setup: (project: Project) => Command[];
+  /** the files init writes into an existing repository of this stack for the kinds chosen, or
+   * null when the repository holds no project of it; init asks the kinds only where it is not */
+  readonly adopt?: (
+    existing: Readonly<Record<string, string>>,
+    kinds: readonly string[],
+  ) => WantedFile[] | null;
 }
 
 export const STACKS: Readonly<Partial<Record<Language, Stack>>> = { ts: TS_STACK, go: GO_STACK };

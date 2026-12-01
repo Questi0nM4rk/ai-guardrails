@@ -48,6 +48,7 @@ function goModule(goLine: string): string {
       gates: ["checks"],
       "git-hooks": "skip",
       harnesses: [],
+      "kinds:go": ["cli"],
     }),
   );
   const applied = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", answers]);

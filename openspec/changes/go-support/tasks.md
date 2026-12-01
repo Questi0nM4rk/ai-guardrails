@@ -46,3 +46,24 @@ Each line ends in working code and names its proof. Order is dependency order.
 
 - [x] 7.1 `scripts/prove.ts`: the Go run and the converted copy of shell-ast's `processor/`.
       Proof: its last line, with the head.
+
+## 8. The owner's decisions after the night run
+
+- [x] 8.1 `lib/cli-base.ts`: a usage envelope carries `data.next`, the help call. Proof: `nope
+      --json` prints `"data":{"next":"run qsm-stack --help"}`.
+- [x] 8.2 The outcome table per caller (git hook, the guard's session stop) in the spec. Proof:
+      a hook that exits 3 makes `git commit` exit 1.
+- [x] 8.3 `src/engine/compare.ts`, `registry.ts`: `appliesWhen` and `unmet` read the judged side;
+      `govulncheck`'s version comes from `go version -m`. Proof: a staged `go 1.99.0` under a
+      checkout's `go 1.26.0` is `missing`.
+- [x] 8.4 `src/engine/gate-runner.ts`: a passing checks gate names each measured checker.
+      Proof: a push prints `golangci-lint: 0 -> 0` and the rest.
+- [x] 8.5 `src/init/{questions,files,stacks,stack-go}.ts`: an existing Go repository is asked
+      `kinds:go` and gets its import rules. Proof: a third-party import in its library is worse.
+- [x] 8.6 `src/init/stack-go.ts`: the offer `bubbletea`. Proof: a new CLI with it builds, its test
+      passes, the strict lint and `check` are at zero.
+- [x] 8.7 The review of 8.1 to 8.6, and `go-build` on a module with no main package: a hook whose
+      failure is only measured regressions ends `worse`; `go.mod` directives are read as Go reads
+      them (indented, quoted); no kind writes no import rule; the version probe runs on the local
+      toolchain; a verb's usage names the verb's help; `go-build` builds to `/dev/null`. Proof: each
+      on its real path, and a new library-only project is at zero.

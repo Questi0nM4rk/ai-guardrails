@@ -272,10 +272,40 @@ function stackQuestions(repo: RepoFacts, answers: Answers): Question[] {
   return [...module, ...version, ...kinds, ...offered];
 }
 
+/** The stacks an existing repository holds a project of and that have kinds to choose. */
+function adoptable(repo: RepoFacts, answers: Answers): { language: Language; stack: Stack }[] {
+  if (answers["use"] === "new") {
+    return [];
+  }
+  return stackLanguages(listOf(answers["languages"]).filter(isLanguage)).flatMap((language) => {
+    const stack = STACKS[language];
+    return stack !== undefined &&
+      stack.kinds.length > 1 &&
+      (stack.adopt?.(repo.existing, []) ?? null) !== null
+      ? [{ language, stack }]
+      : [];
+  });
+}
+
+/** The kinds question of each stack an existing repository holds: they decide the import rules. */
+function adoptQuestions(repo: RepoFacts, answers: Answers): Question[] {
+  return adoptable(repo, answers).map(({ language, stack }) => ({
+    id: `kinds:${language}`,
+    kind: "many",
+    prompt: `What does this ${stack.label} project build? The kinds decide its import rules.`,
+    options: stack.kinds,
+    recommended: stack.recommendedKinds,
+  }));
+}
+
 /** The answers read into what they decide; the caller has made sure each is valid. */
 export function choicesOf(repo: RepoFacts, answers: Answers): Choices {
   return {
     created: projectOf(repo, answers),
+    adopted: adoptable(repo, answers).map(({ language }) => ({
+      language,
+      kinds: listOf(answers[`kinds:${language}`]),
+    })),
     use: answers["use"] === "new" ? "new" : "existing",
     languages: listOf(answers["languages"]).filter(isLanguage),
     profile: typeof answers["profile"] === "string" ? answers["profile"] : "",
@@ -364,7 +394,12 @@ function asked(repo: RepoFacts, answers: Answers): Question[] {
     languages !== undefined && isValid(languages, answers[languages.id])
       ? targetQuestions(listOf(answers[languages.id]))
       : [];
-  const second = [...first, ...targets, ...stackQuestions(repo, answers)];
+  const second = [
+    ...first,
+    ...targets,
+    ...stackQuestions(repo, answers),
+    ...adoptQuestions(repo, answers),
+  ];
   if (!settled(second, answers)) {
     return second;
   }
