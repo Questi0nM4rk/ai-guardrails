@@ -30,7 +30,7 @@
         "forbid": [
           {
             "pattern": "^(fmt\\.Print(|f|ln)|print|println)$",
-            "msg": "write to the io.Writer the caller hands in, such as the stdout kit.Run is given"
+            "msg": "write to an io.Writer the caller hands in, so a test can read what was written"
           }
         ]
       },

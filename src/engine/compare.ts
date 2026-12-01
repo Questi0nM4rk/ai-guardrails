@@ -670,7 +670,8 @@ function compared(
   const totals = `${name}: ${previous.tally.total} -> ${current.tally.total}`;
   const fresh = newFindings(previous.tally, current.tally, renames);
   const gained = fresh !== undefined && fresh.gained > 0;
-  // a tree with no reference is a starting point: its counts are said, and nothing is worse
+  // a tree with no reference is a starting point: its counts are said, marked so, and nothing is
+  // worse
   const notes = hasReference
     ? [
         ...(worse.length === 0 ? [] : [`worse: ${describePaths(worse)}`]),
@@ -678,7 +679,7 @@ function compared(
         // an improvement is named by file as a regression is
         ...(better.length === 0 ? [] : [`better: ${describePaths(better)}`]),
       ]
-    : [];
+    : ["a starting point"];
   return {
     kind: "measured",
     pass:
