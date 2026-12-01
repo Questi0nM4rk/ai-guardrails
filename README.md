@@ -1,16 +1,19 @@
 # qsm-stack
 
-The one way every qsm tool is built, and the tool that creates such a project and proves a change
-did not make it worse.
+One documented, top-tier project setup that a person copies, part by part, into a new or an
+existing project, and the tool that does the copy and can measure a change against it.
 
 ## Why it exists
 
-QSM Stack is the one way every qsm tool is built: the rules, the contracts between tools, the error
-states and the tests. Tools built on it know nothing of each other, and the Stack is all they share.
-The tool `qsm-stack` creates a project that keeps the contracts, and proves by running it, never by
-reading its source, that a change did not make it worse. It refuses to be a linter run for its own
-sake, a template a project must stay identical to, or a gate that blocks without saying where. It
-has no reason to exist once a single qsm tool is the only one left.
+Copying how a well-run project tests, lints, hooks and structures its code takes a week of reverse
+engineering, because such a setup is custom, scattered and undocumented. qsm-stack holds one such
+setup written down with the reason for each part (profiles, test setups and layers, checkers, git
+hooks, rules, architecture, contracts, examples), and copies into a project only the parts a person
+picks, or starts a project with them. After the copy the project owns every file and may change or
+delete any of it: qsm-stack keeps nothing there and never writes or enforces a rule the project did
+not choose. It refuses to be a framework a project must stay in line with, a source of rules nobody
+asked for, or a gate that blocks without saying where. It has no reason to exist once a setup this
+good is documented and copyable some other way.
 
 ## What it is
 
