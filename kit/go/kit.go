@@ -157,6 +157,11 @@ func dispatch(bin string, verbs []Verb, words []string, stderr io.Writer) Result
 		return usage(err.Error(), verbHelp(bin, verb), bin+" "+verb.Name)
 	}
 	result, err := verb.Run(call)
+	var known *Error
+	if errors.As(err, &known) && known.Code == Usage {
+		// a call the verb found wrong gets the verb's help, as one the parser found wrong does
+		return usage(known.Message, verbHelp(bin, verb), bin+" "+verb.Name)
+	}
 	if err != nil {
 		return fromError(bin, err)
 	}

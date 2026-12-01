@@ -674,7 +674,11 @@ export const GO_STACK: Stack = {
   files,
   setup,
   adopt: (existing, kinds) => {
-    const module = /^\s*module\s+"?([^"\s]+)"?/m.exec(existing["go.mod"] ?? "")?.[1];
+    // the plain directive only, quoted or not: a block or an escape gets no rule rather than a
+    // wrong one
+    const module = /^\s*module\s+"?([\w.~/-]+)"?\s*(?:\/\/.*)?$/m.exec(
+      existing["go.mod"] ?? "",
+    )?.[1];
     if (module === undefined) {
       return null;
     }

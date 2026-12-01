@@ -494,7 +494,8 @@ async function respondUsage(
   await said();
   await io.stderr(`usage: ${message}\n\n${help}`);
   const data = isRecord(outcome.data) ? { ...outcome.data, next } : { next };
-  return json ? emit(fail("usage", message, data), true, io) : exitOf("usage");
+  // the handler's warnings and data stay; the data gains the next step
+  return json ? emit({ ...outcome, code: "usage", data }, true, io) : exitOf("usage");
 }
 
 /** The handler of a parsed verb; checkHandlers has already refused a declared verb without one. */
