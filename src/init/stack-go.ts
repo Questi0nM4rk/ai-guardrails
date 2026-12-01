@@ -362,17 +362,12 @@ const IMPURE = ["os", "os/exec", "net$", "net/http", "syscall", "unsafe", "plugi
  * so an exclusion can lift these and nothing else. */
 const PURE_ONLY = "(qsm-stack pure)";
 
-/** What a pure library's code may not call: the clock and a panic, lifted outside its code; and
- * the printing forbidigo forbids by default, kept everywhere, because this list replaces that
- * default. */
+/** What a pure library's code may not call: the clock and a panic, lifted outside its code. The
+ * profile's own forbidigo rules, such as strict's print rule, join this list when init merges the
+ * two. */
 const IMPURE_CALLS = [
   { pattern: "^time\\.(Now|Since|Until)$", msg: `a pure library reads no clock ${PURE_ONLY}` },
   { pattern: "^panic$", msg: `a pure library returns an error, it does not panic ${PURE_ONLY}` },
-  // the same entry as the strict profile's, so a merge of the two holds it once
-  {
-    pattern: "^(fmt\\.Print(|f|ln)|print|println)$",
-    msg: "write to the io.Writer the caller hands in, such as the stdout kit.Run is given",
-  },
 ];
 
 function chosen(p: GoProject): GoOffer[] {

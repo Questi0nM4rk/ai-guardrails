@@ -568,6 +568,11 @@ const SPECS: readonly CheckSpec[] = [
     resolvesInstalled: true,
     args: () => ["--reporter", "json", "--no-exit-code"],
     count: countKnip,
+    appliesWhen: {
+      needs: "a package.json at the repository root",
+      probe: (read) => read("package.json") !== null,
+      startsWithout: true,
+    },
   },
   {
     name: "depcruise",
@@ -588,9 +593,12 @@ const SPECS: readonly CheckSpec[] = [
     appliesWhen: {
       needs: "a .dependency-cruiser config at the repository root",
       probe: (read) =>
-        [".dependency-cruiser.js", ".dependency-cruiser.cjs", ".dependency-cruiser.json"].some(
-          (config) => read(config) !== null,
-        ),
+        [
+          ".dependency-cruiser.js",
+          ".dependency-cruiser.cjs",
+          ".dependency-cruiser.mjs",
+          ".dependency-cruiser.json",
+        ].some((config) => read(config) !== null),
       startsWithout: true,
     },
   },

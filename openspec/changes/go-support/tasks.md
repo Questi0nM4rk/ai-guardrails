@@ -107,3 +107,9 @@ Each line ends in working code and names its proof. Order is dependency order.
       tests; the strict print rule names where output goes. Proof: a strict CLI that reads the file
       a flag names and a test that runs its binary are at `check` 0; `fmt.Println` names
       `io.Writer`.
+- [x] 11.4 The review of 11.1 to 11.3 and 10.2: depcruise's probe reads `.dependency-cruiser.mjs`;
+      knip needs a `package.json` it cannot run without; `pure` brings no print rule of its own;
+      the kit takes no `--` word as a flag's value. Proof: general plus `pure` lets a CLI test
+      print; `--tag --tag=b` is usage. Waived: a `--json` after `--` stays the JSON switch, because
+      contract 9 asks one envelope of `doctor ... -- --json`; and .NET adoption of a first project
+      file, because no probe can glob a project file and no .NET repository here adopts one.

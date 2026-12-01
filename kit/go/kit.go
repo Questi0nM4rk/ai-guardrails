@@ -218,29 +218,44 @@ func parse(verb Verb, words []string) (Call, error) {
 func takeFlag(verb Verb, words []string, call *Call) (int, error) {
 	name, value, hasValue := strings.Cut(strings.TrimPrefix(words[0], "--"), "=")
 	flag, known := flagOf(verb, name)
-	used := 1
-	switch {
-	case !known:
+	if !known {
 		return 0, errors.New("unknown flag --" + name + " for " + verb.Name)
+	}
+	value, used, err := valueOf(flag, value, hasValue, words[1:])
+	if err != nil {
+		return 0, err
+	}
+	return used, record(flag, value, call)
+}
+
+// valueOf is the flag's value and how many words it used: --name=value, the next word unless it
+// is a flag itself, or true for a flag that takes no value.
+func valueOf(flag Flag, value string, hasValue bool, rest []string) (string, int, error) {
+	switch {
 	case flag.Takes && hasValue:
-	case flag.Takes && len(words) > 1:
-		value, used = words[1], 2
+		return value, 1, nil
+	case flag.Takes && len(rest) > 0 && !strings.HasPrefix(rest[0], "--"):
+		return rest[0], 2, nil
 	case flag.Takes:
-		return 0, errors.New("--" + name + " needs a value")
+		return "", 0, errors.New("--" + flag.Name + " needs a value")
 	case hasValue:
-		return 0, errors.New("--" + name + " takes no value")
+		return "", 0, errors.New("--" + flag.Name + " takes no value")
 	default:
-		value = "true"
+		return "true", 1, nil
 	}
+}
+
+// record keeps a flag's value: every value of a flag that Repeats, and one of any other.
+func record(flag Flag, value string, call *Call) error {
 	if flag.Repeats {
-		call.Lists[name] = append(call.Lists[name], value)
-		return used, nil
+		call.Lists[flag.Name] = append(call.Lists[flag.Name], value)
+		return nil
 	}
-	if _, given := call.Flags[name]; given {
-		return 0, errors.New("--" + name + " was given twice, and takes one value")
+	if _, given := call.Flags[flag.Name]; given {
+		return errors.New("--" + flag.Name + " was given twice, and takes one value")
 	}
-	call.Flags[name] = value
-	return used, nil
+	call.Flags[flag.Name] = value
+	return nil
 }
 
 func flagOf(verb Verb, name string) (Flag, bool) {
