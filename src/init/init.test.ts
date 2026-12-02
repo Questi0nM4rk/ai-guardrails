@@ -128,13 +128,17 @@ test("scripted TUI picks produce the same bytes as flags", () => {
   }
 
   const framed = init(tui, ["--frames"], "\rj\r\r");
-  // main.ts is found as ts, and as multi, whose checkers read every language
-  const explicit = init(flags, ["--languages", "multi,ts", "--profile", "strict"]);
+  // main.ts is found as ts, and as multi, whose checkers read every language; the flags give them
+  // in another order than the terminal lists them
+  const explicit = init(flags, ["--languages", "ts,multi", "--profile", "strict"]);
 
   expect(framed.status).toBe(0);
   expect(framed.stdout).toContain("TypeScript  recommended");
   expect(explicit.status).toBe(0);
   expect(contents(tui)).toEqual(contents(flags));
+  expect(JSON.parse(contents(flags)[".qsm-stack/gates.json"] ?? "")).toMatchObject({
+    languages: ["multi", "ts"],
+  });
 });
 
 test("a symlink above a config refuses the entire init", () => {
@@ -150,18 +154,29 @@ test("a symlink above a config refuses the entire init", () => {
   expect(readdirSync(other)).toEqual([]);
 });
 
-test("the terminal can replace a config, and no-input never opens that prompt", () => {
+test("only the terminal door asks to replace a config; flags and no-input keep it", () => {
   const dir = sandboxDir("qsm-init-");
   writeIn(dir, ".oxlintrc.json", "{}\n");
-  const args = ["--languages", "ts", "--profile", "general", "--target", "node", "--frames"];
+  const flags = ["--languages", "ts", "--profile", "general", "--target", "node"];
 
-  const kept = init(dir, [...args, "--no-input"], "j\r");
-  expect(kept.status).toBe(0);
-  expect(kept.stdout).not.toContain("What happens to it?");
-  expect(readFileSync(join(dir, ".oxlintrc.json"), "utf8")).toBe("{}\n");
+  for (const args of [
+    [...flags, "--frames", "--no-input"],
+    [...flags, "--frames"],
+  ]) {
+    const kept = init(dir, args, "j\r");
+    expect(kept.status).toBe(0);
+    expect(kept.stdout).not.toContain("What happens to it?");
+    expect(kept.stdout).toMatch(/^kept\s+file:\.oxlintrc\.json.*--replace \.oxlintrc\.json/m);
+    expect(readFileSync(join(dir, ".oxlintrc.json"), "utf8")).toBe("{}\n");
+  }
 
-  const replaced = init(dir, args, "j\r");
+  // in a directory of its own, the terminal picks ts, general and node, then replace
+  const asked = sandboxDir("qsm-init-");
+  writeIn(asked, ".oxlintrc.json", "{}\n");
+  const replaced = init(asked, ["--frames"], "\r\r\rj\r");
   expect(replaced.status).toBe(0);
   expect(replaced.stdout).toContain("What happens to it?");
-  expect(readFileSync(join(dir, ".oxlintrc.json"), "utf8")).toContain("qsm-stack profile: general");
+  expect(readFileSync(join(asked, ".oxlintrc.json"), "utf8")).toContain(
+    "qsm-stack profile: general",
+  );
 });

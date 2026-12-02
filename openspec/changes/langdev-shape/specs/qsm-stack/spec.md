@@ -5,13 +5,22 @@
 A flow that asks the person anything SHALL have two doors: an agent door, which is flags that never
 prompt, and a TUI door, which asks in a terminal for what the flags would carry. Both doors SHALL
 hand the same values to the same step: the TUI door holds no logic of its own. A verb run with
-`--json` or `--no-input`, or without a terminal on stdin, SHALL never prompt.
+`--json` or `--no-input`, or without a terminal on stdin, SHALL never prompt. The TUI SHALL ask
+only what the flags did not give: when the flags carry every choice, nothing is asked.
 
 #### Scenario: The TUI's picks equal the flags
 
-- **WHEN** the `init` TUI is driven with `--frames` to pick `ts` and `strict`, and `init
-  --languages ts --profile strict` runs in a copy of the same directory
-- **THEN** both directories SHALL hold the same files with the same bytes
+- **WHEN** the `init` TUI is driven with `--frames` to pick `multi`, `ts` and `strict`, and `init
+  --languages ts,multi --profile strict` runs in a copy of the same directory
+- **THEN** both directories SHALL hold the same files with the same bytes, and gates.json SHALL
+  list the languages in the registry's order, `multi` before `ts`
+
+#### Scenario: Flags that carry every choice ask nothing
+
+- **WHEN** `init --languages ts --profile general --target node --frames` runs in a directory whose
+  `.oxlintrc.json` differs
+- **THEN** it SHALL ask nothing, keep `.oxlintrc.json`, and name it as `kept` with
+  `--replace .oxlintrc.json`
 
 #### Scenario: No prompt without a terminal
 

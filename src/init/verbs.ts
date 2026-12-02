@@ -226,7 +226,15 @@ export async function applyChoices(
 
 const init: Handler = async (call) => {
   const dir = targetOf(call);
-  const prompt = await promptOf(call);
+  const opened = await promptOf(call);
+  const asked: string[] = [];
+  const prompt: Ask | null =
+    opened === null
+      ? null
+      : (question) => {
+          asked.push(question.id);
+          return opened(question);
+        };
   const given = optionalString(call, "languages");
   if (given === undefined && prompt === null) {
     throw new QsmError("usage", "--languages is required with no terminal input");
@@ -240,12 +248,15 @@ const init: Handler = async (call) => {
   if (picked === null || picked === undefined) {
     return CANCELLED;
   }
-  const languages = [...new Set(picked.map((id) => choice(id, "--languages", LANGUAGES)))];
+  const named = new Set(picked.map((id) => choice(id, "--languages", LANGUAGES)));
+  // the registry's order, whichever order they were picked or given in
+  const languages = LANGUAGES.filter((language) => named.has(language));
   const choices = await checkChoices(call, prompt, languages);
   if (choices === null) {
     return CANCELLED;
   }
-  return applyChoices(dir, choices, prompt);
+  // flags that carried every choice ask nothing more: a differing config is kept and named
+  return applyChoices(dir, choices, asked.length > 0 ? prompt : null);
 };
 
 export const initHandlers = { init };

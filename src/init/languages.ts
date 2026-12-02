@@ -8,7 +8,7 @@ import { recordOf } from "../engine/json.ts";
 import { LANGUAGES, REGISTRY } from "../engine/registry.ts";
 import { regularFile } from "./files.ts";
 import { profileOf } from "./plan.ts";
-import { applyChoices, choice, promptOf, targetOf } from "./verbs.ts";
+import { applyChoices, choice, targetOf } from "./verbs.ts";
 
 function recorded(dir: string) {
   const text = regularFile(dir, GATES_FILE);
@@ -32,9 +32,10 @@ const changeLanguage: Handler = async (call) => {
   if (!adding && !gates.languages.includes(name)) {
     return ok({ languages: gates.languages }, `unchanged ${name} is already absent`);
   }
-  const languages = adding
-    ? [...new Set([...gates.languages, name])]
-    : gates.languages.filter((language) => language !== name);
+  // the registry's order, whichever order gates.json held them in
+  const languages = LANGUAGES.filter((language) =>
+    language === name ? adding : gates.languages.includes(language),
+  );
   return applyChoices(
     dir,
     {
@@ -43,7 +44,8 @@ const changeLanguage: Handler = async (call) => {
       recorded: recordOf(JSON.parse(text)) ?? {},
       replace: new Set([GATES_FILE, ...stringList(call, "replace")]),
     },
-    adding ? await promptOf(call) : null,
+    // the name carries the choice: a differing config is kept and named unless --replace names it
+    null,
   );
 };
 
