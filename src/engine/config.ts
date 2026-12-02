@@ -141,33 +141,25 @@ export function pathsWithAttr(
   return found;
 }
 
-/** Languages that never toggle (`alwaysOn` in LANGUAGE_TABLE): docs, multi. */
-const ALWAYS_ON: ReadonlySet<Language> = new Set(
-  LANGUAGES.filter((language) => (LANGUAGE_TABLE[language] as LanguageInfo).alwaysOn),
-);
-
-/**
- * True when a checker's language runs: an always-on language always does; any other one runs only
- * when gates.json names it.
- */
+/** True when a checker's language runs: only when gates.json names it. */
 export function languageEnabled(language: Language, enabled: readonly Language[]): boolean {
-  return ALWAYS_ON.has(language) || enabled.includes(language);
+  return enabled.includes(language);
 }
 
-/** The languages whose `detects` extensions the non-test `files` (relative to `root`) match, by
- * name or by shebang; the always-on ones are left out, as nobody chooses them. A fixture is data,
- * not a language the project is written in. */
+/** The languages whose `detects` extensions or `detectsNames` the non-test `files` (relative to
+ * `root`) match, by name or by shebang. A fixture is data, not a language the project is written
+ * in. */
 export function languagesIn(root: string, files: readonly string[]): Language[] {
   const sources = files.filter((file) => !isTestFile(file));
   return LANGUAGES.filter((language) => {
     const info: LanguageInfo = LANGUAGE_TABLE[language];
-    return info.alwaysOn !== true && matchingFiles(root, sources, info.detects ?? []).length > 0;
+    return matchingFiles(root, sources, info.detects ?? [], info.detectsNames).length > 0;
   });
 }
 
 export interface GatesConfig {
   hooks: Record<HookPoint, GateName[]>;
-  /** Opt-in: a language gates only when named here (the always-on languages gate regardless). */
+  /** Opt-in: a language gates only when named here. */
   languages: Language[];
   /** The scaffolded profile `init` last recorded; absent until init runs. */
   profile?: string;

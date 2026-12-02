@@ -3,6 +3,6 @@
     "pre-commit": ["checks"],
     "pre-push": ["checks"]
   },
-  "languages": ["ts"],
+  "languages": ["docs", "multi", "ts"],
   "profile": "strict"
 }

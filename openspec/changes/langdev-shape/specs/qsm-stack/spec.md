@@ -43,6 +43,19 @@ else: no project file, no kit, no git hook, no `.git`. A second run SHALL change
 - **WHEN** `init --languages cobol --profile general` runs
 - **THEN** it SHALL exit 2, name `cobol` and the known languages, and write nothing
 
+### Requirement: Docs and multi are picked like any other language
+
+`docs` (Markdown, YAML, TOML) and `multi` (suppressions, complexity and Dockerfiles in every
+language) SHALL be languages like any other: recommended in the terminal when their files are
+found, and written and gated only when picked. No language runs a checker unless gates.json names
+it.
+
+#### Scenario: An unpicked docs language writes and gates nothing
+
+- **WHEN** `init --languages go --profile general` runs in a directory holding a `README.md`
+- **THEN** no `.markdownlint-cli2.yaml`, `.yamllint.yaml` or `taplo.toml` SHALL be written, and a
+  staged Markdown finding SHALL not make `check` exit 3
+
 ### Requirement: A config that exists with other content is kept unless the person replaces it
 
 Where a config `init` or `languages add` would write exists with other content, it SHALL keep the

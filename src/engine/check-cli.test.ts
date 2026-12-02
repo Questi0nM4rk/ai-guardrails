@@ -35,7 +35,7 @@ function gates(root: string, ...enabled: string[]): void {
     ".qsm-stack/gates.json",
     JSON.stringify({
       hooks: { "pre-commit": ["checks"], "pre-push": ["checks"] },
-      languages: ["ts"],
+      languages: ["multi", "ts"],
       off: REGISTRY.map(({ name }) => name).filter((name) => !enabled.includes(name)),
     }),
   );

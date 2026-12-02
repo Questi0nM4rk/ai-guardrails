@@ -49,6 +49,34 @@ test("init sets up a Go directory without touching its sources or creating git",
   expect(contents(dir)).toEqual(configured);
 });
 
+test("docs is written and gated only when picked", () => {
+  const dir = sandboxDir("qsm-init-");
+  const git = (...args: string[]) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  const stack = (...args: string[]) =>
+    spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", timeout: 60_000 });
+  expect(git("init", "-q").status).toBe(0);
+  writeIn(dir, "README.md", "# Demo\n\nText.\n");
+  writeIn(dir, "main.go", "package main\n");
+
+  expect(init(dir, ["--languages", "go", "--profile", "general"]).status).toBe(0);
+  for (const path of [".markdownlint-cli2.yaml", ".yamllint.yaml", "taplo.toml"]) {
+    expect(existsSync(join(dir, path))).toBe(false);
+  }
+  expect(git("add", "-A").status).toBe(0);
+  const identity = ["-c", "user.name=Test", "-c", "user.email=t@example.invalid"];
+  expect(git(...identity, "commit", "-qm", "base").status).toBe(0);
+  writeIn(dir, "README.md", "# Demo\n\nText.\n#Broken heading\n");
+  expect(git("add", "README.md").status).toBe(0);
+
+  expect(stack("check").status).toBe(0);
+  expect(stack("languages", "add", "docs").status).toBe(0);
+  expect(existsSync(join(dir, ".markdownlint-cli2.yaml"))).toBe(true);
+  expect(git("add", "-A").status).toBe(0);
+  const gated = stack("check", "--json");
+  expect(gated.status).toBe(3);
+  expect(gated.stdout).toContain("markdownlint");
+}, 60_000);
+
 test("checking TypeScript alongside Go writes no kit or project files", () => {
   const dir = sandboxDir("qsm-init-");
   writeIn(dir, "go.mod", "module example.com/demo\n");
@@ -100,7 +128,8 @@ test("scripted TUI picks produce the same bytes as flags", () => {
   }
 
   const framed = init(tui, ["--frames"], "\rj\r\r");
-  const explicit = init(flags, ["--languages", "ts", "--profile", "strict"]);
+  // main.ts is found as ts, and as multi, whose checkers read every language
+  const explicit = init(flags, ["--languages", "multi,ts", "--profile", "strict"]);
 
   expect(framed.status).toBe(0);
   expect(framed.stdout).toContain("TypeScript  recommended");

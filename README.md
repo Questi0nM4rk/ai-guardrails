@@ -36,7 +36,7 @@ installed, `bun run prove` exercises both project stacks and the Git hooks in te
 
 ```bash
 qsm-stack init                                             # pick languages and profile in a terminal
-qsm-stack init --languages go,ts --profile strict          # set up checks from flags
+qsm-stack init --languages docs,multi,go --profile strict  # set up checks from flags
 qsm-stack languages                                       # show the languages recorded in gates.json
 qsm-stack languages add py
 qsm-stack languages remove py
@@ -46,8 +46,10 @@ qsm-stack check                                           # compare the staged c
 qsm-stack check --against main                            # compare against another commit
 ```
 
-`init` writes checker configs and `.qsm-stack/gates.json`. It keeps differing configs and prints
-the `--replace <path>` option for each. `languages add` writes the added language's configs.
+`init` writes checker configs and `.qsm-stack/gates.json`. A language runs only when it is
+picked, `docs` (Markdown, YAML, TOML) and `multi` (suppressions, complexity and Dockerfiles in
+every language) included. It keeps differing configs and prints the `--replace <path>` option for
+each. `languages add` writes the added language's configs.
 `languages remove` leaves those configs on disk.
 
 ## Create a project

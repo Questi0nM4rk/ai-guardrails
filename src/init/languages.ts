@@ -4,9 +4,9 @@ import { QsmError } from "../../lib/qsm-error.ts";
 import { required } from "../call.ts";
 import { GATES_FILE, parseGatesConfig } from "../engine/config.ts";
 import { listProfiles } from "../engine/profiles.ts";
-import { REGISTRY } from "../engine/registry.ts";
+import { LANGUAGES, REGISTRY } from "../engine/registry.ts";
 import { regularFile } from "./files.ts";
-import { applyChoices, choice, promptOf, SELECTABLE, targetOf } from "./verbs.ts";
+import { applyChoices, choice, promptOf, targetOf } from "./verbs.ts";
 
 function recorded(dir: string) {
   const text = regularFile(dir, GATES_FILE);
@@ -25,7 +25,7 @@ const changeLanguage: Handler = async (call) => {
   const dir = targetOf(call);
   const gates = recorded(dir);
   const adding = call.verb === "languages add";
-  const name = choice(required(optionalString(call, "name"), "name"), "language", SELECTABLE);
+  const name = choice(required(optionalString(call, "name"), "name"), "language", LANGUAGES);
   const languages = adding
     ? [...new Set([...gates.languages, name])]
     : gates.languages.filter((language) => language !== name);

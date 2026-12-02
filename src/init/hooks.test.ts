@@ -33,7 +33,7 @@ test("install gates commits and pushes through git", () => {
   const dir = repo();
   const remote = sandboxDir("qsm-remote-");
   expect(run(remote, "git", "init", "--bare", "-q").status).toBe(0);
-  expect(run(dir, STACK, "init", "--languages", "go", "--profile", "general").status).toBe(0);
+  expect(run(dir, STACK, "init", "--languages", "multi", "--profile", "general").status).toBe(0);
   writeIn(dir, "code.ts", "export const x = 1;\n");
   expect(commit(dir, "base").status).toBe(0);
   expect(run(dir, "git", "remote", "add", "origin", remote).status).toBe(0);

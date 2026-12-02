@@ -15,7 +15,7 @@ import { ask, askScripted, keysOf, type TuiQuestion } from "../../lib/tui.ts";
 import { toKebab } from "../../lib/qsm-manifest.ts";
 import { dirOf } from "../call.ts";
 import { listProfiles } from "../engine/profiles.ts";
-import { LANGUAGES, LANGUAGE_TABLE, type Language, type LanguageInfo } from "../engine/registry.ts";
+import { LANGUAGES, type Language } from "../engine/registry.ts";
 import { apply } from "./apply.ts";
 import { detectLanguages } from "./inspect.ts";
 import { plan } from "./plan.ts";
@@ -50,11 +50,9 @@ export async function promptOf(call: Call): Promise<Ask | null> {
   };
 }
 
-export const SELECTABLE = LANGUAGES.filter((language) => {
-  const info: LanguageInfo = LANGUAGE_TABLE[language];
-  return info.alwaysOn !== true;
-});
 const LABELS: Readonly<Partial<Record<Language, string>>> = {
+  docs: "Markdown, YAML and TOML",
+  multi: "Suppressions, complexity and Dockerfiles in every language",
   ts: "TypeScript",
   py: "Python",
   go: "Go",
@@ -88,7 +86,7 @@ function fromTui(dir: string): TuiQuestion {
     id: "languages",
     kind: "many",
     prompt: "Which languages does this project check?",
-    options: SELECTABLE.map((id) => ({
+    options: LANGUAGES.map((id) => ({
       id,
       label: LABELS[id] ?? id,
       reason: detected.includes(id)
@@ -146,7 +144,7 @@ export async function checkChoices(
     throw new QsmError("usage", "--target applies to TypeScript; include ts in --languages");
   }
   return {
-    languages: ["docs", "multi", ...languages],
+    languages,
     gates: {
       hooks: { "pre-commit": ["checks"], "pre-push": ["checks"] },
       languages: [...languages],
@@ -238,7 +236,7 @@ const init: Handler = async (call) => {
   if (picked === null || picked === undefined) {
     return CANCELLED;
   }
-  const languages = [...new Set(picked.map((id) => choice(id, "--languages", SELECTABLE)))];
+  const languages = [...new Set(picked.map((id) => choice(id, "--languages", LANGUAGES)))];
   const choices = await checkChoices(call, prompt, languages);
   if (choices === null) {
     return CANCELLED;

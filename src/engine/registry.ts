@@ -82,18 +82,17 @@ const CLIPPY_LINTS: readonly string[] = [
   "clippy::cargo_common_metadata",
 ];
 
-/** `multi` and `docs` are always enabled; the rest toggle via the languages
- * selection in gates.json. */
+/** What the registry knows of a language; each one runs only when gates.json selects it. */
 export interface LanguageInfo {
-  /** Enabled regardless of selection — nobody picks a language in order to
-   * stop linting their YAML. */
-  alwaysOn?: true;
   /** What people type for the language; `languages add` and `--lang` both
    * resolve through this list. */
   aliases?: readonly string[];
   /** A tracked file with one of these extensions means the tree holds this
    * language, so `init` scaffolds its configs. Source extensions only. */
   detects?: readonly string[];
+  /** A tracked file whose base name matches means the same, for a file with no extension of its
+   * own, such as a Dockerfile. */
+  detectsNames?: RegExp;
   /** Every checker of this language reads no configuration file, so a
    * profile shipping nothing for it is complete rather than incomplete. */
   configless?: true;
@@ -115,9 +114,12 @@ const LANGUAGE_NAMES = [
 export type Language = (typeof LANGUAGE_NAMES)[number];
 export const LANGUAGES: readonly Language[] = LANGUAGE_NAMES;
 
+const DOCKERFILE_NAMES = /^(Dockerfile|.+\.Dockerfile|Dockerfile\..+)$/;
+
 export const LANGUAGE_TABLE = {
-  docs: { alwaysOn: true },
-  multi: { alwaysOn: true },
+  docs: { detects: [".md", ".markdown", ".yml", ".yaml", ".toml"] },
+  // the checkers every language shares: suppressions, complexity, Dockerfiles
+  multi: { detects: SUPPRESSION_EXTENSIONS, detectsNames: DOCKERFILE_NAMES },
   ts: {
     aliases: ["typescript", "javascript", "js"],
     detects: [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
@@ -403,8 +405,6 @@ const SHELLMETRICS_SPEC = {
 
 /** Dockerfile, api.Dockerfile, Dockerfile.prod: the names docker itself and
  * its tooling look for. */
-const DOCKERFILE_NAMES = /^(Dockerfile|.+\.Dockerfile|Dockerfile\..+)$/;
-
 /** What every Go checker reads besides the .go files. */
 const GO_FILES = ["go.mod", "go.sum"];
 
