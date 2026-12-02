@@ -58,6 +58,18 @@ function foreignHooks(root: string): string[] {
     .map((entry) => `${common}/hooks/${entry.name}`);
 }
 
+/** The entries of `.githooks/` other than the hooks install writes: setting core.hooksPath would
+ * make git run one it finds there, such as a post-commit the project keeps for itself. */
+function foreignEntries(root: string): string[] {
+  const dir = join(root, HOOKS_DIR);
+  if (lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    return [];
+  }
+  return readdirSync(dir)
+    .filter((name) => !HOOK_POINTS.some((point) => point === name))
+    .map((name) => `${HOOKS_DIR}/${name}`);
+}
+
 export function installHooks(root: string): string[] {
   const hooks = HOOK_FILES.map(({ path, content }) => ({
     path,
@@ -72,14 +84,19 @@ export function installHooks(root: string): string[] {
   const conflicts = [
     ...custom,
     ...foreignHooks(root),
+    ...foreignEntries(root),
     ...hooks
       .filter(({ existing, content }) => existing !== undefined && existing !== content)
       .map(({ path }) => path),
   ];
   if (conflicts.length > 0) {
-    throw new QsmError("failed", `install would displace existing hooks: ${conflicts.join(", ")}`, {
-      next: "move the hooks you want to keep and clear any conflicting core.hooksPath before retrying",
-    });
+    throw new QsmError(
+      "failed",
+      `install would displace or activate hooks it did not write: ${conflicts.join(", ")}`,
+      {
+        next: `move each named entry out of ${HOOKS_DIR}/ and the git hooks directory, and clear any conflicting core.hooksPath, before retrying`,
+      },
+    );
   }
 
   mkdirSync(join(root, HOOKS_DIR), { recursive: true });

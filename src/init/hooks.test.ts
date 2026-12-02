@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 
@@ -75,6 +75,20 @@ test("install names existing foreign hooks and respects a different hooksPath", 
   expect(run(dir, STACK, "install").stderr).toContain("custom-hooks");
   expect(run(dir, "git", "config", "--get", "core.hooksPath").stdout).toBe("custom-hooks\n");
   expect(existsSync(join(dir, ".githooks"))).toBe(false);
+});
+
+test("install refuses a .githooks entry it would make git run", () => {
+  const dir = repo();
+  const own = "#!/bin/sh\necho mine\n";
+  writeIn(dir, ".githooks/post-commit", own);
+
+  const refused = run(dir, STACK, "install");
+
+  expect(refused.status).toBe(1);
+  expect(refused.stderr).toContain(".githooks/post-commit");
+  expect(readdirSync(join(dir, ".githooks"))).toEqual(["post-commit"]);
+  expect(readFileSync(join(dir, ".githooks/post-commit"), "utf8")).toBe(own);
+  expect(run(dir, "git", "config", "--get", "core.hooksPath").status).toBe(1);
 });
 
 test("install preflights both paths before writing any hook", () => {

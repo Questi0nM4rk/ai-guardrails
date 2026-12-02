@@ -106,6 +106,18 @@ wrote, and unset `core.hooksPath`.
 - **THEN** `.githooks/pre-commit` and `.githooks/pre-push` SHALL be gone, `core.hooksPath` SHALL
   be unset, and a hook the person edited since SHALL be kept and named
 
+### Requirement: Install activates no hook it did not write
+
+Setting `core.hooksPath` makes git run every hook in `.githooks/`, so `install` SHALL refuse,
+naming each and writing nothing, while `.githooks/` holds an entry other than the two files it
+writes; one of those two with the bytes `install` writes is no conflict.
+
+#### Scenario: A hook of the project's own in .githooks is named and kept
+
+- **WHEN** `.githooks/post-commit` holds a hook of the project's own and `install` runs
+- **THEN** it SHALL fail naming `.githooks/post-commit`, `.githooks/` SHALL hold only that file
+  with its bytes, and `core.hooksPath` SHALL stay unset
+
 ### Requirement: List shows the checker registry
 
 `qsm-stack list` SHALL print one row per checker of the registry: its name, language, points,
