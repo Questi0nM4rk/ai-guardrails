@@ -8,10 +8,9 @@ import { fail, isRecord, messageOf, type Outcome, ok, onPath } from "../../lib/o
 import { QsmError } from "../../lib/qsm-error.ts";
 import { ask, askScripted, keysOf } from "../../lib/tui.ts";
 import { apply } from "./apply.ts";
-import { GUARD_NAME, harnessNotes } from "./harness.ts";
 import { inspect } from "./inspect.ts";
 import { plan } from "./plan.ts";
-import { choicesOf, questions, wrongAnswers } from "./questions.ts";
+import { questions, wrongAnswers } from "./questions.ts";
 import type { ActionResult, Answer, Answers, Question, RepoFacts } from "./types.ts";
 
 function targetOf(dir: string | undefined): string {
@@ -90,9 +89,7 @@ function applyAnswers(repo: RepoFacts, answers: Answers): Outcome {
     return fail("usage", `no answer for: ${missing.join(", ")}`, { missing });
   }
   const results = apply(repo.dir, plan(repo, answers));
-  // what a chosen harness leaves to the person is said here, once, after the results
   const notes = [
-    ...harnessNotes(choicesOf(repo, answers).harnesses, repo.guard ?? GUARD_NAME),
     ...(onPath("qsm-stack")
       ? []
       : ["qsm-stack is not on PATH: the git hooks and the checks call it by that name"]),

@@ -12,7 +12,6 @@ import {
   type LanguageInfo,
 } from "../engine/registry.ts";
 import { type Choices, mergeOf, wantedFiles } from "./files.ts";
-import { GUARD_NAME, HARNESS_OPTIONS } from "./harness.ts";
 import {
   type Adopt,
   type Offer,
@@ -127,16 +126,6 @@ const GIT_HOOKS: Question = {
   ],
   recommended: ["install"],
 };
-
-function harnessesQuestion(repo: RepoFacts): Question {
-  return {
-    id: "harnesses",
-    kind: "many",
-    prompt: "Which agent harnesses does this project run under?",
-    options: HARNESS_OPTIONS,
-    recommended: [...repo.harnesses],
-  };
-}
 
 function targetQuestions(languages: readonly string[]): Question[] {
   if (!languages.includes("ts")) {
@@ -351,7 +340,6 @@ export function choicesOf(repo: RepoFacts, answers: Answers): Choices {
     targets: answers["target:ts"] === "browser" ? { ts: "browser" } : {},
     gates: KNOWN_GATES.filter((gate) => listOf(answers["gates"]).includes(gate)),
     gitHooks: answers["git-hooks"] === "install",
-    harnesses: listOf(answers["harnesses"]),
   };
 }
 
@@ -404,7 +392,6 @@ function asked(repo: RepoFacts, answers: Answers): Question[] {
     profileQuestion(repo),
     gatesQuestion(repo),
     GIT_HOOKS,
-    harnessesQuestion(repo),
   ];
   const languages = first[1];
   const targets =
@@ -442,14 +429,8 @@ function isProjectName(name: string): boolean {
 
 /** What the answers say together that no single question can refuse. */
 function wrongTogether(repo: RepoFacts, answers: Answers): string[] {
-  const unguarded =
-    repo.guard === null && listOf(answers["harnesses"]).length > 0
-      ? [
-          `harnesses: a harness runs ${GUARD_NAME}, and it is not on PATH; install it beside qsm-stack`,
-        ]
-      : [];
   if (answers["use"] !== "new") {
-    return unguarded;
+    return [];
   }
   const stacks = stackLanguages(listOf(answers["languages"]).filter(isLanguage));
   const created = createdIn(answers);
@@ -460,7 +441,6 @@ function wrongTogether(repo: RepoFacts, answers: Answers): string[] {
     Object.hasOwn(answers, kindsId) &&
     listOf(answers[kindsId]).length === 0;
   return [
-    ...unguarded,
     ...(Object.hasOwn(answers, "languages") && stacks.length !== 1
       ? [
           `languages: a new project is written in exactly one of ${Object.keys(STACKS).join(", ")}; the list holds ${stacks.length === 0 ? "none of them" : stacks.join(", ")}`,

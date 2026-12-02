@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 
 const CLI = resolve(import.meta.dir, "../cli.ts");
@@ -13,7 +13,6 @@ const FULL = {
   profile: "strict",
   gates: ["checks"],
   "git-hooks": "install",
-  harnesses: [],
   "target:ts": "node",
 };
 
@@ -183,55 +182,4 @@ test("the TUI asks the same questions and its answers file goes through init app
   );
   expect(JSON.parse(readFileSync(answers, "utf8"))).toEqual({ ...FULL, "git-hooks": "install" });
   expect(existsSync(join(dir, "src/cli.ts"))).toBe(true);
-});
-
-test("OpenCode gets its plugin entry naming the installed guard, merged into an opencode.json that exists", () => {
-  const dir = projectDir();
-  writeIn(dir, "opencode.json", '{ "theme": "dark", "plugins": [{ "package": "theirs" }] }\n');
-  const answers = { ...FULL, harnesses: ["opencode"] };
-  const guard = resolve(import.meta.dir, "../../dist/qsm-stack-guard");
-  const withGuard = { PATH: `${dirname(guard)}:${process.env["PATH"] ?? ""}` };
-
-  const asked = qsmStack(
-    ["init", "questions", dir, "--answers", answersFile(answers), "--json"],
-    undefined,
-    withGuard,
-  );
-  const applied = qsmStack(
-    ["init", "apply", dir, "--answers", answersFile({ ...answers, "file:opencode.json": "merge" })],
-    undefined,
-    withGuard,
-  );
-  const again = qsmStack(
-    ["init", "apply", dir, "--answers", answersFile({ ...answers, "file:opencode.json": "merge" })],
-    undefined,
-    withGuard,
-  );
-
-  expect(JSON.parse(asked.stdout)).toMatchObject({
-    data: { questions: [{ id: "file:opencode.json", recommended: ["merge"] }] },
-  });
-  expect(applied.exit).toBe(0);
-  const config: unknown = JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8"));
-  expect(config).toMatchObject({
-    theme: "dark",
-    plugins: [{ package: "theirs" }, { options: { guard } }],
-  });
-  expect(existsSync(join(dir, "guard/rules.ts"))).toBe(false);
-  expect(readFileSync(join(dir, "package.json"), "utf8")).not.toContain("hook-kit");
-  expect(again.stdout).toContain("unchanged file:opencode.json");
-});
-
-test("a harness without the installed guard is refused before anything is written", () => {
-  const dir = projectDir();
-
-  const run = qsmStack(
-    ["init", "apply", dir, "--answers", answersFile({ ...FULL, harnesses: ["opencode"] })],
-    undefined,
-    { PATH: "/usr/bin:/bin" },
-  );
-
-  expect(run.exit).toBe(2);
-  expect(run.stderr).toContain("qsm-stack-guard");
-  expect(readdirSync(dir)).toEqual([]);
 });

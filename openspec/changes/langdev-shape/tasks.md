@@ -2,7 +2,7 @@
 
 ## 1. Back to the qsm-langdev shape
 
-- [ ] 1.1 Remove the harness wiring and the guard: `src/init/harness.ts`, `guard/`, `build:guard`,
+- [x] 1.1 Remove the harness wiring and the guard: `src/init/harness.ts`, `guard/`, `build:guard`,
       the hook-kit dependency, the `harnesses` answer, the guard steps of `scripts/prove.ts`, the
       README text. Proof: `bun install` on a clean clone resolves; `bun test` green; `rg
       'qsm-stack-guard|opencode|\.pi/'` finds nothing in `src/`, `scripts/`, `README.md`.

@@ -47,7 +47,6 @@ function goModule(goLine: string): string {
       profile: "strict",
       gates: ["checks"],
       "git-hooks": "skip",
-      harnesses: [],
       "kinds:go": ["cli"],
     }),
   );

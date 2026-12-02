@@ -8,7 +8,6 @@ import { Glob } from "bun";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { type GatesConfig, isStackRepo, languagesIn, readGatesConfig } from "../engine/config.ts";
 import { gitPaths } from "../engine/gitref.ts";
-import { GUARD_NAME } from "./harness.ts";
 import type { RepoFacts } from "./types.ts";
 
 /** A directory tree nobody wrote by hand: never a project's own source. */
@@ -109,8 +108,6 @@ export function inspect(target: string): RepoFacts {
     ),
     existing,
     recorded: recordedGates(dir),
-    harnesses: existsSync(join(dir, ".claude")) ? ["claude-code"] : [],
     versions: goVersion(),
-    guard: Bun.which(GUARD_NAME),
   };
 }

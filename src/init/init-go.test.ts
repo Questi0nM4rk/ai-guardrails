@@ -26,7 +26,6 @@ const ANSWERS = {
   profile: "strict",
   gates: ["checks"],
   "git-hooks": "skip",
-  harnesses: [],
   "module:go": "example.com/demo-tool",
   "version:go": "1.26.0",
   "kinds:go": ["cli", "library"],

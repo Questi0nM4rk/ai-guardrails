@@ -5,7 +5,6 @@ import { hookFiles } from "../engine/git-hooks.ts";
 import { GATES_FILE, gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
-import { GUARD_NAME, harnessFiles } from "./harness.ts";
 import { type Project, STACKS } from "./stacks.ts";
 import type { RepoFacts } from "./types.ts";
 
@@ -26,7 +25,6 @@ export interface Choices {
   readonly targets: Readonly<Record<string, string>>;
   readonly gates: readonly GateName[];
   readonly gitHooks: boolean;
-  readonly harnesses: readonly string[];
 }
 
 export interface WantedFile {
@@ -62,7 +60,6 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     ...profileFiles(choices.profile, ["docs", "multi", ...choices.languages], choices.targets).map(
       ({ file, content }) => ({ path: file, content }),
     ),
-    ...harnessFiles(choices.harnesses, repo.guard ?? GUARD_NAME),
     ...(choices.gates.includes("secrets") ? [{ path: ".gitleaks.toml", content: GITLEAKS }] : []),
     { path: GATES_FILE, content: gates },
     // the hooks are the project's files: written once, then its own to change

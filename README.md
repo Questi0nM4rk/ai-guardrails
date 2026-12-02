@@ -27,11 +27,9 @@ result in a store, so a tree is scored once. The contracts a tool must keep are 
 ```bash
 bun install
 bun run build          # writes dist/qsm-stack
-bun run build:guard    # writes dist/qsm-stack-guard, built by hook-kit from guard/rules.ts
 ```
 
-Put `dist/qsm-stack` on `PATH`: the `suppressions` checker, the git hooks and the guard's session
-rules call it by name. `bun run prove` runs the whole flow below in a temp directory and prints the
+Put `dist/qsm-stack` on `PATH`: the `suppressions` checker, and the git hooks call it by name. `bun run prove` runs the whole flow below in a temp directory and prints the
 line that decides each step.
 
 ## Use

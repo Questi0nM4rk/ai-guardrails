@@ -39,7 +39,6 @@ function committedProject(): string {
       profile: "strict",
       gates: ["checks"],
       "git-hooks": "skip",
-      harnesses: [],
       "target:ts": "node",
     }),
   );

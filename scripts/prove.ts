@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 // The end-to-end proof: in a fresh temp directory outside every repository, the built qsm-stack
 // creates a TypeScript CLI project through the agent door, the project builds, check passes on
-// it, a worse change is `worse`, the guard denies a hook bypass and holds a stop, and doctor names
+// it, a worse change is `worse`, and doctor names
 // a missing checker. Each step prints its command and the line that decides it; the first step
 // that does not hold ends the run with exit 1. Needs the network once, for the project's
-// `bun install`, and the built binaries: bun run build && bun run build:guard.
+// `bun install`, and the built binaries: bun run build.
 
 import { spawnSync } from "node:child_process";
 import {
@@ -48,14 +48,13 @@ interface Ran {
 
 function run(
   argv: readonly string[],
-  options: { cwd?: string; input?: string; env?: Record<string, string | undefined> } = {},
+  options: { cwd?: string; env?: Record<string, string | undefined> } = {},
 ): Ran {
   const [command = "", ...args] = argv;
   const result = spawnSync(command, args, {
     cwd: options.cwd ?? project,
     encoding: "utf8",
     env: options.env ?? env,
-    ...(options.input === undefined ? {} : { input: options.input }),
   });
   console.log(`$ ${argv.join(" ")}`);
   return { exit: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -132,8 +131,7 @@ for (;;) {
   for (const question of open) {
     const recommended =
       question.kind === "one" ? (question.recommended[0] ?? "") : question.recommended;
-    // the proof builds the guard in the project, so it runs under a harness
-    answers[question.id] = question.id === "harnesses" ? ["claude-code"] : recommended;
+    answers[question.id] = recommended;
   }
 }
 const applied = run(["qsm-stack", "init", "apply", project, "--answers", answersFile]);
@@ -189,23 +187,6 @@ hold(
   lineWith(unchanged.stderr, "nothing differs"),
 );
 
-// 4. the session starts here, through the one guard qsm-stack installs beside itself
-const event = (name: string, extra: object): string =>
-  JSON.stringify({
-    hook_event_name: name,
-    session_id: "proof",
-    cwd: project,
-    transcript_path: "",
-    ...extra,
-  });
-const started = run(["qsm-stack-guard"], { input: event("SessionStart", { source: "startup" }) });
-hold(
-  "the guard takes the SessionStart event",
-  started.exit === 0,
-  started,
-  `exit ${String(started.exit)}`,
-);
-
 // 5. a change that worsens the project is `worse`
 // the comment is put together here, so this file holds no suppression of its own
 const suppression = ["//", "@ts-ignore"].join(" ");
@@ -213,25 +194,6 @@ appendFileSync(join(project, "src/cli.ts"), `\n${suppression}\nexport const wors
 run(["git", "add", "-A"]);
 const worse = run(["qsm-stack", "check"]);
 hold("check ends worse, exit 3", worse.exit === 3, worse, lineWith(worse.stderr, "worse: "));
-
-// 6. the guard denies a commit that skips its hooks, and holds the stop on the worse tree
-const bypass = ["git", "commit", "--no-verify", "-m", "x"].join(" ");
-const denied = run(["qsm-stack-guard"], {
-  input: event("PreToolUse", { tool_name: "Bash", tool_input: { command: bypass } }),
-});
-hold(
-  "the guard denies the hook bypass",
-  denied.stdout.includes('"permissionDecision":"deny"'),
-  denied,
-  denied.stdout.slice(0, 150),
-);
-const stopped = run(["qsm-stack-guard"], { input: event("Stop", { stop_hook_active: false }) });
-hold(
-  "the guard holds the stop, exit 2",
-  stopped.exit === 2,
-  stopped,
-  lineWith(stopped.stderr, "worse than where"),
-);
 
 // 7. doctor names a missing checker: with only the binary and the system tools on PATH
 const bare = run(["qsm-stack", "doctor", "--json"], { env: { ...env, PATH: `${DIST}:/usr/bin` } });
@@ -242,29 +204,6 @@ hold(
   bare.exit === 4 && semgrep !== "",
   bare,
   semgrep,
-);
-
-// 8. a project under OpenCode: init writes the plugin entry naming the installed guard, and no
-// guard of the project's own
-const opencode = join(root, "opencode-tool");
-mkdirSync(opencode);
-writeFileSync(answersFile, JSON.stringify({ ...answers, harnesses: ["opencode"] }));
-const wired = run(["qsm-stack", "init", "apply", opencode, "--answers", answersFile]);
-hold(
-  "init writes the OpenCode plugin entry",
-  wired.exit === 0 &&
-    readFileSync(join(opencode, "opencode.json"), "utf8").includes("adapters/opencode"),
-  wired,
-  lineWith(wired.stdout, "file:opencode.json"),
-);
-const named = lineWith(readFileSync(join(opencode, "opencode.json"), "utf8"), '"guard"');
-hold(
-  "the entry names qsm-stack's guard, and the project builds none",
-  named.includes(join(DIST, "qsm-stack-guard")) &&
-    !existsSync(join(opencode, "guard/rules.ts")) &&
-    !readFileSync(join(opencode, "package.json"), "utf8").includes("build:guard"),
-  wired,
-  named,
 );
 
 // 9. a new Go project through the agent door: both kinds, the recommended offers and a pure
@@ -290,7 +229,6 @@ for (;;) {
       question.kind === "many" ? question.recommended : (question.recommended[0] ?? "");
     const chosen: Record<string, string | readonly string[]> = {
       languages: ["go"],
-      harnesses: [],
       "kinds:go": ["cli", "library"],
       "offers:go": [...question.recommended, "pure"],
     };
@@ -389,7 +327,6 @@ writeFileSync(
     profile: "general",
     gates: ["checks"],
     "git-hooks": "skip",
-    harnesses: [],
     // a library with no rule offer chosen: init writes it no rule
     "kinds:go": ["library"],
     "offers:go": [],

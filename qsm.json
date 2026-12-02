@@ -146,7 +146,7 @@
         ]
       },
       "qsm-stack session": {
-        "description": "Record where a session starts, or compare what is staged against that commit when it stops (what the guard's session rules call; exit 3 = worse)",
+        "description": "Record where a session starts, or compare what is staged against that commit when it stops (exit 3 = worse)",
         "args": [
           {
             "name": "action",
@@ -166,11 +166,10 @@
             "name": "session",
             "type": "string",
             "required": true,
-            "description": "the session id the harness gave the event"
+            "description": "the session identifier"
           }
         ]
       }
-    },
-    "guard": "guard/rules.ts"
+    }
   }
 }
