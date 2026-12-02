@@ -50,6 +50,11 @@ command SHALL run in the user's home directory, so no file of the project steers
   `doctor --install --yes` runs
 - **THEN** `uv tool install vulture` SHALL not run
 
+#### Scenario: A missing bun is named, not installed by a command
+
+- **WHEN** `bun` is missing and `doctor --install --yes` runs for a TypeScript repository
+- **THEN** it SHALL print `your package manager: bun` and run no command for it
+
 #### Scenario: Without a yes nothing runs
 
 - **WHEN** `doctor --install` runs without a terminal and without `--yes`

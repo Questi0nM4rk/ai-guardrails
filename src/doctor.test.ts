@@ -125,3 +125,13 @@ test("doctor --install leaves a checker the project turned off alone", () => {
   expect(logged(setup.log)).toContain("uv tool install pyright");
   expect(logged(setup.log)).not.toContain("uv tool install vulture");
 });
+
+test("a missing bun is only named: `bun upgrade` cannot run without bun, and it would stop the steps after it", () => {
+  const setup = repository(["ts"], ["oxlint", "oxfmt", "knip", "depcruise", "jscpd", "semgrep-ts"]);
+
+  const result = doctor(setup.repo, setup.bin, "--install", "--yes");
+
+  expect(result.stderr).toContain("your package manager: bun");
+  expect(logged(setup.log)).toEqual([]);
+  expect(result.stderr).not.toContain("bun upgrade");
+});
