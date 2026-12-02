@@ -27,7 +27,7 @@ a checker in `off` turns its fixer off too.
 ### Requirement: Doctor installs the missing checkers after a yes
 
 `doctor --install` SHALL run the install command of each missing checker of the recorded
-languages, in order, after the person says yes in a terminal or passes `--yes`, and SHALL never
+languages that is not in `off`, in order, after the person says yes in a terminal or passes `--yes`, and SHALL never
 run `sudo` or a system package manager: a checker the system installs is printed with its package
 name. A failed command SHALL end `failed` with its stderr, and no later command SHALL run. Every
 command SHALL run in the user's home directory, so no file of the project steers a global install.
@@ -43,6 +43,12 @@ command SHALL run in the user's home directory, so no file of the project steers
 
 - **WHEN** `doctor --install --yes` runs a step in a repository that holds a `.npmrc`
 - **THEN** the step's working directory SHALL be the user's home directory, not the repository
+
+#### Scenario: A checker turned off is not installed
+
+- **WHEN** `vulture` is missing, `.qsm-stack/gates.json` holds `"off": ["vulture"]`, and
+  `doctor --install --yes` runs
+- **THEN** `uv tool install vulture` SHALL not run
 
 #### Scenario: Without a yes nothing runs
 

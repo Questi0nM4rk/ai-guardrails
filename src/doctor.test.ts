@@ -11,7 +11,7 @@ const cli = resolve(import.meta.dir, "cli.ts");
 
 /** A git repository recording `languages`, and a bin directory that is its whole PATH: git, sh and
  * chmod, plus the doubles each test writes. */
-function repository(languages: readonly string[]) {
+function repository(languages: readonly string[], off: readonly string[] = []) {
   const root = sandboxDir("qsm-doctor-");
   const repo = join(root, "repo");
   const bin = join(root, "bin");
@@ -29,6 +29,7 @@ function repository(languages: readonly string[]) {
       hooks: { "pre-commit": [], "pre-push": [] },
       languages,
       profile: "general",
+      ...(off.length === 0 ? {} : { off }),
     }),
   );
   return { repo, bin, log: join(root, "installers.log") };
@@ -112,4 +113,15 @@ test("a system package is only named, and a failed step ends the run with its st
   const ran = logged(setup.log);
   expect(ran).toHaveLength(1);
   expect(ran[0]).toStartWith("curl -fsSL https://github.com/shellspec/shellmetrics/");
+});
+
+test("doctor --install leaves a checker the project turned off alone", () => {
+  const setup = repository(["py"], ["vulture"]);
+  uv(setup);
+
+  const result = doctor(setup.repo, setup.bin, "--install", "--yes");
+
+  expect(result.stderr).not.toContain("failed");
+  expect(logged(setup.log)).toContain("uv tool install pyright");
+  expect(logged(setup.log)).not.toContain("uv tool install vulture");
 });
