@@ -8,7 +8,7 @@
       checkers, parsers and fixers into its directory; `registry.ts`, `findings.ts` and
       `fixers.ts` keep only the engine and the shared helpers. Proof: `list --json` equals the
       baseline; `bun test` green.
-- [ ] 1.3 Profiles move into the modules; the generator reads the new paths. Proof: the embedded
+- [x] 1.3 Profiles move into the modules; the generator reads the new paths. Proof: the embedded
       keys and bytes equal the baseline; `init` in a temp directory writes the same files.
 - [ ] 1.4 The `ts` and `go` stacks move into their modules. Proof: the `create` tests green.
 - [ ] 1.5 `Install` as data and `doctor --install`. Proof: the scenarios of "Doctor installs the
