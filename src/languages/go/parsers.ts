@@ -81,11 +81,7 @@ export function countGoTest(stdout: string, exitCode: number): Tally | null {
   const failed: Finding[] = [];
   const packages = new Map<string, Rec>();
   const withTest = new Set<string>();
-  for (const line of stdout.split("\n")) {
-    const record = line.startsWith("{") ? jsonObject(line) : null;
-    if (record === null || record.Action !== "fail") {
-      continue;
-    }
+  for (const record of failRecords(stdout)) {
     const pkg = str(record.Package);
     if (typeof record.Test === "string") {
       failed.push(at(`${pkg} ${record.Test}`, pkg));
@@ -94,6 +90,24 @@ export function countGoTest(stdout: string, exitCode: number): Tally | null {
       packages.set(pkg, record);
     }
   }
+  failed.push(...packageFailures(packages, withTest));
+  if (failed.length === 0 && exitCode !== 0) {
+    return null;
+  }
+  return tallyOf(failed);
+}
+
+/** The `fail` records of a `go test -json` stream. */
+function failRecords(stdout: string): Rec[] {
+  return stdout
+    .split("\n")
+    .map((line) => (line.startsWith("{") ? jsonObject(line) : null))
+    .filter((record): record is Rec => record !== null && record.Action === "fail");
+}
+
+/** A failed package with no failed test: its build failed, or it failed outside a test. */
+function packageFailures(packages: ReadonlyMap<string, Rec>, withTest: ReadonlySet<string>) {
+  const failed: Finding[] = [];
   for (const [pkg, record] of packages) {
     if (typeof record.FailedBuild === "string") {
       failed.push(at(`${pkg} build failed`, pkg));
@@ -101,10 +115,7 @@ export function countGoTest(stdout: string, exitCode: number): Tally | null {
       failed.push(at(`${pkg} failed outside a test`, pkg));
     }
   }
-  if (failed.length === 0 && exitCode !== 0) {
-    return null;
-  }
-  return tallyOf(failed);
+  return failed;
 }
 
 /** `govulncheck -json`: a stream of pretty-printed JSON objects. A finding whose first trace frame
@@ -132,35 +143,53 @@ export function countGovulncheck(stdout: string, exitCode: number): Tally | null
  * stream holds anything else. */
 function jsonStream(text: string): Rec[] | null {
   const records: Rec[] = [];
-  let depth = 0;
-  let start = -1;
-  let inString = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (inString) {
-      if (char === "\\") {
-        index += 1;
-      } else if (char === '"') {
-        inString = false;
-      }
-    } else if (depth === 0 && char !== "{" && char !== undefined && char.trim() !== "") {
-      // between objects there is only white space
+  // between objects there is only white space
+  for (let index = spaceEnd(text, 0); index < text.length;) {
+    const end = text[index] === "{" ? objectEnd(text, index) : null;
+    const record = end === null ? null : jsonObject(text.slice(index, end));
+    if (end === null || record === null) {
       return null;
-    } else if (char === '"') {
-      inString = true;
+    }
+    records.push(record);
+    index = spaceEnd(text, end);
+  }
+  return records;
+}
+
+/** The index after the white space that starts at `from`. */
+function spaceEnd(text: string, from: number): number {
+  let index = from;
+  while (index < text.length && (text[index] ?? "").trim() === "") {
+    index += 1;
+  }
+  return index;
+}
+
+/** The index after the `}` that closes the object opening at `open`, skipping braces inside
+ * strings; null when the text ends inside it. */
+function objectEnd(text: string, open: number): number | null {
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '"') {
+      index = stringEnd(text, index);
     } else if (char === "{") {
-      start = depth === 0 ? index : start;
       depth += 1;
-    } else if (char === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        const record = jsonObject(text.slice(start, index + 1));
-        if (record === null) {
-          return null;
-        }
-        records.push(record);
-      }
+    } else if (char === "}" && --depth === 0) {
+      return index + 1;
     }
   }
-  return depth === 0 && !inString ? records : null;
+  return null;
+}
+
+/** The index of the quote that closes the string opening at `open`, or the text's end. */
+function stringEnd(text: string, open: number): number {
+  for (let index = open + 1; index < text.length; index += 1) {
+    if (text[index] === "\\") {
+      index += 1;
+    } else if (text[index] === '"') {
+      return index;
+    }
+  }
+  return text.length;
 }

@@ -11,6 +11,7 @@
   // here or not.
   "entry": ["src/cli.ts", "scripts/*.ts", "**/*.test.ts", "lib/**/*.ts"],
   "project": ["lib/**/*.ts", "src/**/*.ts", "scripts/**/*.ts"],
-  // The checks call qsm-stack by name on PATH.
-  "ignoreBinaries": ["qsm-stack"],
+  // The checks call qsm-stack by name on PATH; the Go module asks the system's
+  // go for its version, a toolchain no package.json installs.
+  "ignoreBinaries": ["qsm-stack", "go"],
 }
