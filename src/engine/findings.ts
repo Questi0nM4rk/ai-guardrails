@@ -718,7 +718,9 @@ export function countMarkdownlint(stdout: string, stderr: string, _exitCode: num
 }
 
 /** `golangci-lint run --output.json.path=stdout`: `{ Issues: [{ FromLinter, Text, Pos: { Filename,
- * Line, Column } }] }`. It exits 1 when it found issues; any other failure prints no report. */
+ * Line, Column } }] }`. It exits 1 when it found issues; any other failure prints no report.
+ * Staticcheck, gosec, revive and govet start `Text` with their rule (`SA1019: `, `G101: `,
+ * `var-naming: `, `printf: `): the linter and that rule are the identity, the rest the message. */
 export function countGolangci(stdout: string, exitCode: number): Tally | null {
   const issues = recordsOf(jsonObject(stdout)?.Issues);
   if (issues === null || ![0, 1].includes(exitCode)) {
@@ -727,12 +729,14 @@ export function countGolangci(stdout: string, exitCode: number): Tally | null {
   return tallyOf(
     issues.map((issue) => {
       const pos = recordOf(issue.Pos);
+      const text = str(issue.Text);
+      const rule = /^([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*): /.exec(text);
       return at(
-        str(issue.FromLinter),
+        rule === null ? str(issue.FromLinter) : `${str(issue.FromLinter)} ${rule[1]}`,
         pos?.Filename,
         num(pos?.Line),
         num(pos?.Column),
-        str(issue.Text),
+        rule === null ? text : text.slice(rule[0].length),
       );
     }),
   );

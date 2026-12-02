@@ -16,3 +16,9 @@ message. `check` SHALL match the findings of the two sides by identity and files
 
 - **WHEN** a staged change adds a second Go file with a finding of the same `forbidigo` rule
 - **THEN** `check` SHALL exit 3 and name that file under `worse:`
+
+#### Scenario: Another rule of the same linter in the same file is worse
+
+- **WHEN** `HEAD` holds a Go file with a `staticcheck` finding `SA1019`, and a staged change
+  replaces it with a `staticcheck` finding `SA4006` in the same file
+- **THEN** `check` SHALL exit 3 and name `staticcheck SA4006` as new

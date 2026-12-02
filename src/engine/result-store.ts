@@ -25,7 +25,7 @@ export type Score =
 
 /** The stored form of a score, raised whenever what a stored score means changes (its form, or
  * the inputs a side is scored with), so an entry an older qsm-stack wrote is scored again. */
-const SHAPE = 5;
+const SHAPE = 6;
 
 /** How much of one side came from the store and how much was scored. */
 export interface SideUse {

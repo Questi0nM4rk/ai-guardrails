@@ -155,3 +155,42 @@ test("a forbidigo finding in another staged file is worse", () => {
   expect(check.stderr).toContain("worse: another.go");
   expect(check.exit).toBe(3);
 }, 120_000);
+
+test("another rule of the same linter in the same file is worse", () => {
+  const dir = goModule("1.27");
+  writeIn(
+    dir,
+    ".golangci.json",
+    JSON.stringify({ version: "2", linters: { default: "none", enable: ["staticcheck"] } }),
+  );
+  writeIn(
+    dir,
+    "finding.go",
+    'package main\n\nimport "strings"\n\nfunc title() string { return strings.Title("a") }\n',
+  );
+  expect(sh(dir, ["git", "add", ".golangci.json", "finding.go"]).exit).toBe(0);
+  expect(
+    sh(dir, [
+      "git",
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "commit",
+      "-qm",
+      "a deprecated call",
+    ]).exit,
+  ).toBe(0);
+  writeIn(
+    dir,
+    "finding.go",
+    "package main\n\nfunc one() int { return 1 }\n\nfunc unused() int {\n\tx := one()\n\tx = one()\n\treturn x\n}\n",
+  );
+  expect(sh(dir, ["git", "add", "finding.go"]).exit).toBe(0);
+
+  const check = sh(dir, [process.execPath, CLI, "check"]);
+
+  expect(check.stderr).toContain("golangci-lint: 1 -> 1; 1 new");
+  expect(check.stderr).toContain("staticcheck SA4006");
+  expect(check.exit).toBe(3);
+}, 120_000);
