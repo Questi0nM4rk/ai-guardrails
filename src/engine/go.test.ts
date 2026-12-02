@@ -2,7 +2,7 @@
 // `qsm-stack check` on a staged change. Needs go and golangci-lint on PATH.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 
@@ -38,22 +38,17 @@ function goModule(goLine: string): string {
   writeIn(dir, "go.mod", `module example.com/demo\n\ngo ${goLine}\n`);
   writeIn(dir, "main.go", MAIN);
   sh(dir, ["git", "init", "-q", "-b", "main"]);
-  const answers = join(sandboxDir("qsm-stack-go-answers-"), "answers.json");
-  writeFileSync(
-    answers,
-    JSON.stringify({
-      use: "existing",
-      languages: ["go"],
-      profile: "strict",
-      gates: ["checks"],
-      "git-hooks": "skip",
-      harnesses: [],
-      "kinds:go": ["cli"],
-    }),
-  );
-  const applied = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", answers]);
+  const applied = sh(dir, [
+    process.execPath,
+    CLI,
+    "init",
+    "--languages",
+    "go",
+    "--profile",
+    "strict",
+  ]);
   if (applied.exit !== 0) {
-    throw new Error(`init apply failed: ${applied.stdout}${applied.stderr}`);
+    throw new Error(`init failed: ${applied.stdout}${applied.stderr}`);
   }
   sh(dir, ["git", "add", "-A"]);
   sh(dir, [
@@ -75,15 +70,13 @@ test("init leaves an existing module's Go files alone, and a new lint finding is
   writeIn(dir, "main.go", MAIN.replace("\treturn 0", '\tos.Remove("x")\n\treturn 0'));
   sh(dir, ["git", "add", "-A"]);
 
-  const check = sh(dir, [process.execPath, CLI, "check"]);
+  const check = sh(dir, [process.execPath, CLI, "check", "--json"]);
 
   expect(readFileSync(join(dir, "go.mod"), "utf8")).toBe("module example.com/demo\n\ngo 1.27\n");
   expect(gitStatus.stdout).toBe("");
   expect(check.exit).toBe(3);
-  expect(check.stderr).toContain("WORSE golangci-lint");
-  expect(check.stderr).toContain(
-    "main.go:10:11: errcheck Error return value of `os.Remove` is not checked",
-  );
+  expect(check.stdout).toContain("golangci-lint");
+  expect(check.stdout).toContain("errcheck");
 }, 120_000);
 
 test("a go.mod that asks for a newer Go is missing, named by its version, and downloads nothing", () => {

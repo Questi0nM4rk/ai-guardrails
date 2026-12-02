@@ -10,56 +10,161 @@
     },
     "commands": {
       "qsm-stack init": {
-        "description": "Ask every setup question in the terminal, write the answers file, and apply it",
+        "description": "Set up checks for the chosen languages and profile",
         "args": [
           {
             "name": "dir",
             "type": "string",
             "positional": true,
-            "description": "the directory to set up (defaults to cwd)"
+            "description": "directory to set up (defaults to cwd)"
           },
           {
-            "name": "answers",
+            "name": "languages",
             "type": "string",
-            "description": "where the answers file is written (defaults to <dir>/.qsm-stack/answers.json)"
+            "description": "comma-separated languages to check"
+          },
+          { "name": "profile", "type": "string", "description": "checker profile" },
+          {
+            "name": "target",
+            "type": "string",
+            "description": "TypeScript target: node or browser"
+          },
+          {
+            "name": "replace",
+            "type": "string",
+            "repeatable": true,
+            "description": "replace the config at this relative path"
           },
           {
             "name": "frames",
             "type": "boolean",
-            "description": "print every frame as plain text and read the keys from stdin, for a capture"
+            "description": "print plain TUI frames and read scripted keys from stdin"
           }
         ]
       },
-      "qsm-stack init questions": {
-        "description": "List the setup questions still open, each with its options, a reason per option and the recommended one",
+      "qsm-stack languages": {
+        "description": "List languages recorded in the gates file",
         "args": [
           {
             "name": "dir",
             "type": "string",
             "positional": true,
-            "description": "the directory to set up (defaults to cwd)"
-          },
-          {
-            "name": "answers",
-            "type": "string",
-            "description": "the answers given so far, a JSON file of question id to answer"
+            "description": "directory to set up (defaults to cwd)"
           }
         ]
       },
-      "qsm-stack init apply": {
-        "description": "Carry out the answers file: write what the answers chose, the configs and the gates, one result per action (exit 2 names every question without an answer)",
+      "qsm-stack languages list": {
+        "description": "List languages recorded in the gates file",
         "args": [
           {
             "name": "dir",
             "type": "string",
             "positional": true,
-            "description": "the directory to set up (defaults to cwd)"
-          },
+            "description": "directory to set up (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack languages add": {
+        "description": "Record a language and set up its configs",
+        "args": [
           {
-            "name": "answers",
+            "name": "name",
             "type": "string",
+            "positional": true,
             "required": true,
-            "description": "the answers, a JSON file of question id to answer"
+            "description": "language name"
+          },
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "directory to set up (defaults to cwd)"
+          },
+          {
+            "name": "replace",
+            "type": "string",
+            "repeatable": true,
+            "description": "replace the config at this relative path"
+          },
+          {
+            "name": "frames",
+            "type": "boolean",
+            "description": "print plain TUI frames and read scripted keys from stdin"
+          }
+        ]
+      },
+      "qsm-stack languages remove": {
+        "description": "Remove a language from the gates file and keep its configs",
+        "args": [
+          {
+            "name": "name",
+            "type": "string",
+            "positional": true,
+            "required": true,
+            "description": "language name"
+          },
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "directory to set up (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack list": {
+        "description": "List checkers, languages, points, extensions and install commands"
+      },
+      "qsm-stack install": {
+        "description": "Install this project's commit and push hooks",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "repository path (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack uninstall": {
+        "description": "Remove the unchanged installed hooks and clear their Git setting",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "repository path (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack create": {
+        "description": "Create a TypeScript or Go project in an empty directory",
+        "args": [
+          {
+            "name": "language",
+            "type": "string",
+            "positional": true,
+            "required": true,
+            "description": "one stack: go or ts"
+          },
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "empty directory to create the project in (defaults to cwd)"
+          },
+          { "name": "profile", "type": "string", "description": "checker profile" },
+          { "name": "kinds", "type": "string", "description": "comma-separated project kinds" },
+          { "name": "offers", "type": "string", "description": "comma-separated offers to add" },
+          { "name": "module", "type": "string", "description": "Go module path" },
+          {
+            "name": "goVersion",
+            "type": "string",
+            "description": "minimum Go version written to go.mod"
+          },
+          {
+            "name": "frames",
+            "type": "boolean",
+            "description": "print plain TUI frames and read scripted keys from stdin"
           }
         ]
       },
@@ -146,7 +251,7 @@
         ]
       },
       "qsm-stack session": {
-        "description": "Record where a session starts, or compare what is staged against that commit when it stops (what the guard's session rules call; exit 3 = worse)",
+        "description": "Record where a session starts, or compare what is staged against that commit when it stops (exit 3 = worse)",
         "args": [
           {
             "name": "action",
@@ -166,11 +271,10 @@
             "name": "session",
             "type": "string",
             "required": true,
-            "description": "the session id the harness gave the event"
+            "description": "the session identifier"
           }
         ]
       }
-    },
-    "guard": "guard/rules.ts"
+    }
   }
 }

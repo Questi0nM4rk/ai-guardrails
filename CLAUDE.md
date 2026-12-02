@@ -7,22 +7,29 @@ change it first.
 
 ```bash
 bun install
-bun run build        # generates the embedded profiles, compiles dist/qsm-stack
+bun run build        # embeds the profiles and kit, compiles dist/qsm-stack
 bun test             # from the repository root: bunfig.toml preloads lib/fixtures/sandbox.ts
 bun run lint         # oxlint and oxfmt
 bun run typecheck    # bun check
 PATH="$PWD/dist:$PATH" qsm-stack check   # this repository against its own checks
 ```
 
+## Setup verbs
+
+- `init` writes checks for the selected languages and profile.
+- `languages` lists and updates the selection. `list` shows the checker registry.
+- `install` and `uninstall` manage the project’s Git hooks.
+- `create ts` and `create go` make a project in an empty directory with its checks.
+
 ## Layout
 
 | Path | Holds |
 | --- | --- |
 | `qsm.json` | the binary, every verb, every argument |
-| `lib/` | the shared kit: outcome, error, argument parser, manifest, paths, cleanup. `init` injects these files into a project, which then owns its copy |
+| `lib/` | the shared kit: outcome, error, argument parser, manifest, paths, cleanup. `create ts` injects these files into a project, which then owns its copy |
 | `src/cli.ts` | the verbs |
 | `src/engine/` | the comparison: registry of checkers, the two tree sides, the result store, the gates |
-| `profiles/` | the config files `init` writes per language and profile; `bun run build` embeds them |
+| `profiles/` | checker configs that `init` and `create` write per language and profile; `bun run build` embeds them |
 | `openspec/` | the specification |
 
 ## Rules

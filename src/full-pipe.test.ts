@@ -3,7 +3,7 @@
 // with the exit of a success. Needs the built binary: bun run build.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir } from "../lib/fixtures/sandbox.ts";
 
@@ -30,20 +30,8 @@ function committedProject(): string {
   const root = sandboxDir("qsm-stack-pipe-");
   const dir = join(root, "piped-tool");
   mkdirSync(dir);
-  const answers = join(root, "answers.json");
-  writeFileSync(
-    answers,
-    JSON.stringify({
-      use: "new",
-      languages: ["ts"],
-      profile: "strict",
-      gates: ["checks"],
-      "git-hooks": "skip",
-      harnesses: [],
-      "target:ts": "node",
-    }),
-  );
-  spawnSync(BINARY, ["init", "apply", dir, "--answers", answers]);
+  spawnSync("git", ["init", "-q", dir]);
+  spawnSync(BINARY, ["init", dir, "--languages", "ts", "--profile", "strict"]);
   const git = (...argv: string[]): void => {
     spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...argv]);
   };

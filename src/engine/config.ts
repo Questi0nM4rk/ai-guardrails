@@ -273,7 +273,7 @@ export function readGatesConfig(repoRoot: string): GatesConfig {
 }
 
 /** The gate selection `text` holds, read as `readGatesConfig` reads the file at `path`. */
-function parseGatesConfig(path: string, text: string): GatesConfig {
+export function parseGatesConfig(path: string, text: string): GatesConfig {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);

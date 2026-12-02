@@ -1,5 +1,4 @@
-// The session gates as a verb: what the guard's SessionStart and Stop rules call. `start` records
-// where the session begins; `stop` compares what is staged against that commit.
+// Start records the session's commit. Stop compares the staged tree against it.
 
 import { type Handler, optionalString, requiredString } from "../lib/cli-base.ts";
 import { fail, type Outcome, ok } from "../lib/outcome.ts";

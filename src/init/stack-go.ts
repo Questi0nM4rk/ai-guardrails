@@ -1,18 +1,54 @@
 // The Go stack: a new Go module of the kinds `cli` and `library`, the offers a person may add, and
 // the commands that finish it. Every module and tool comes from the Go proxy at its latest version
-// when init runs, and go.mod and tools/go.mod pin what it resolved. Each file is written in the
+// when create runs, and go.mod and tools/go.mod pin what it resolved. Each file is written in the
 // form gofumpt keeps, so a fresh project has no formatting finding.
 
-import type { WantedFile } from "./files.ts";
+import { addProfileRules, type WantedFile } from "./files.ts";
 import { GO_KIT } from "./kit-data.ts";
 import type { Command, Offer, Project, Stack } from "./stacks.ts";
 
 /** A major version element as Go reads one: `v2` and up, no leading zero. */
 const MAJOR = /^v(?:[2-9]|[1-9]\d+)$/;
 
-/** A last element Go refuses in a module path: `v0`, `v1`, or a version with a leading zero. */
-const NOT_MAJOR = /^v(?:0\d*|1)$/;
+/** Version-like suffixes whose spelling Go rejects. */
+const NOT_MAJOR = /^v(?:0\d*|1|[\d.]*\.[\d.]*)$/;
 
+function validModuleElement(part: string): boolean {
+  const name = part.split(".")[0] ?? "";
+  return (
+    /^[a-zA-Z0-9_~.+-]+$/.test(part) &&
+    !part.endsWith(".") &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(name) &&
+    !/~\d+$/.test(name)
+  );
+}
+
+function modulePathErrors(path: string): string[] {
+  const parts = path.split("/");
+  if (
+    path === "go" ||
+    path === "toolchain" ||
+    path.startsWith("-") ||
+    !parts.every(validModuleElement)
+  ) {
+    return ["--module: use a Go module path with valid, nonempty path elements"];
+  }
+  return versionSuffixErrors(path, parts);
+}
+
+function versionSuffixErrors(path: string, parts: readonly string[]): string[] {
+  if (path.startsWith("gopkg.in/")) {
+    return /\.v(?:0|[1-9]\d*)(?:-unstable)?$/.test(path)
+      ? []
+      : ["--module: gopkg.in paths need a .vN major version suffix"];
+  }
+  const last = parts.at(-1) ?? "";
+  return parts.length > 1 && NOT_MAJOR.test(last)
+    ? [
+        `--module: Go refuses a module path ending in /${last}: use v2 or more without a leading zero or dots`,
+      ]
+    : [];
+}
 /** The binary's name, as `go install` gives it: the module path's last element, a major version
  * suffix such as `/v2` skipped. */
 function binaryOf(module: string): string {
@@ -393,9 +429,8 @@ function chosen(p: GoProject): GoOffer[] {
 
 /** The rules of the chosen rule offers, or null when none is chosen: a kind writes no rule.
  * `imports`: the library's code imports the standard library and the module itself, its tests also
- * the chosen test modules and, in an existing repository, what its go.mod requires. `pure`: the
- * library's code may not import IMPURE or call IMPURE_CALLS, in its code and nowhere else. */
-function golangci(p: GoProject, requires: readonly string[] | null = null): string | null {
+ * the chosen test modules. `pure` prevents impure imports and calls in the library code. */
+function golangci(p: GoProject): Record<string, unknown> | null {
   const imports = p.library && p.offers.includes("imports");
   const pure = p.library && p.offers.includes("pure");
   if (!imports && !pure) {
@@ -413,10 +448,9 @@ function golangci(p: GoProject, requires: readonly string[] | null = null): stri
   const libraryTests = {
     "list-mode": "strict",
     files: ["$test", "!**/cmd/**"],
-    // an existing repository's tests also keep the modules its go.mod requires
-    allow: ["$gostd", ...allowed([p.module, ...(requires ?? [])]), ...testModules],
+    allow: ["$gostd", ...allowed([p.module]), ...testModules],
   };
-  const config = {
+  return {
     linters: {
       enable: ["depguard", ...(pure ? ["forbidigo"] : [])],
       settings: {
@@ -447,7 +481,6 @@ function golangci(p: GoProject, requires: readonly string[] | null = null): stri
         : {}),
     },
   };
-  return `${JSON.stringify(config, null, 2)}\n`;
 }
 
 const MANIFEST = (p: GoProject): string => `{
@@ -597,15 +630,16 @@ function goProject(project: Project): GoProject {
   };
 }
 
-function files(project: Project): WantedFile[] {
+function files(project: Project, checks: readonly WantedFile[]): WantedFile[] {
   const p = goProject(project);
   const rules = golangci(p);
   const kit = Object.entries(GO_KIT).map(([file, content]) => ({
     path: `cmd/${p.name}/internal/kit/${file}`,
     content,
   }));
-  // what init writes once and the project then makes its own: never a question on a later run
-  const seeds: WantedFile[] = [
+  return [
+    { path: ".gitignore", content: "/dist/\n/go.work\n/go.work.sum\n" },
+    { path: ".gitattributes", content: "testdata/** -text\n" },
     { path: "README.md", content: readme(p) },
     ...(p.cli
       ? [
@@ -622,12 +656,12 @@ function files(project: Project): WantedFile[] {
         ]
       : []),
     ...chosen(p).flatMap((offer) => offer.files(p)),
-  ];
-  return [
-    { path: ".gitignore", content: "/dist/\n/go.work\n/go.work.sum\n" },
-    { path: ".gitattributes", content: "testdata/** -text\n" },
-    ...(rules === null ? [] : [{ path: ".golangci.json", content: rules }]),
-    ...seeds.map((file) => ({ ...file, seed: true as const })),
+
+    ...checks.map((file) =>
+      file.path === ".golangci.json" && rules !== null
+        ? { ...file, content: addProfileRules(file.content, rules) }
+        : file,
+    ),
   ];
 }
 
@@ -644,7 +678,7 @@ function setup(project: Project): Command[] {
     offers.flatMap((offer) => [...(offer.modules ?? []), ...(offer.testModules ?? [])]),
   );
   return [
-    { argv: ["go", "mod", "init", p.module], cwd: ".", env: LOCAL, creates: "go.mod" },
+    { argv: ["go", "mod", "init", p.module], cwd: ".", env: LOCAL },
     { argv: ["go", "mod", "edit", `-go=${p.version}`], cwd: ".", env: LOCAL },
     ...(tools.length > 0
       ? [
@@ -652,7 +686,6 @@ function setup(project: Project): Command[] {
             argv: ["go", "mod", "init", `${p.module}/tools`],
             cwd: "tools",
             env: LOCAL,
-            creates: "tools/go.mod",
           },
           ...tools.map((tool) => ({
             argv: ["go", "get", "-tool", "-modfile=tools/go.mod", tool],
@@ -662,7 +695,6 @@ function setup(project: Project): Command[] {
         ]
       : []),
     // go@<version> holds the minimum the person chose: a module that needs a newer Go fails here
-    // one module a command: an offer added later fetches its own and moves no pin the project has
     ...modules.map((module) => ({
       argv: ["go", "get", `go@${p.version}`, module],
       cwd: ".",
@@ -683,49 +715,30 @@ export const GO_STACK: Stack = {
     {
       id: "library",
       label: "A library",
-      reason: "a package at the module root, with depguard rules on what it may import",
+      reason: "a package at the module root",
     },
   ],
   recommendedKinds: ["cli"],
   offers: OFFERS,
   asksModule: true,
   asksVersion: true,
-  marker: ".qsm-stack/setup-go",
   files,
   setup,
-  adopt: {
-    files: (existing, kinds, offers) => {
-      const gomod = existing("go.mod") ?? "";
-      // the plain directive only, quoted or not: a block or an escape gets no rule rather than a
-      // wrong one
-      const module = /^\s*module\s+"?([\w.~/-]+)"?\s*(?:\/\/.*)?$/m.exec(gomod)?.[1];
-      if (module === undefined) {
-        return null;
-      }
-      // only a chosen rule offer writes a rule; its tests keep the modules the go.mod requires
-      const p = goProject({ name: "", module, version: "", kinds, offers });
-      const rules = golangci(p, required(gomod));
-      return rules === null ? [] : [{ path: ".golangci.json", content: rules }];
-    },
-    kinds: (paths) => [
-      ...(paths.some((file) => /^[^/]+(?<!_test)\.go$/.test(file)) ? ["library"] : []),
-      ...(paths.some((file) => /^cmd\/.+\.go$/.test(file)) ? ["cli"] : []),
-    ],
-    offers: ["imports", "pure"],
+  offerCommands: (project) => {
+    const p = goProject(project);
+    return chosen(p).flatMap((offer) => offer.use(p));
   },
   refuse: (project) => {
     const pkg = packageOf(project.module);
     const bin = binaryOf(project.module);
-    const parts = project.module.split("/");
     return [
-      ...(parts.length > 1 && NOT_MAJOR.test(parts.at(-1) ?? "")
-        ? [
-            `module:go: Go refuses a module path ending in /${parts.at(-1)}: a major version suffix is v2 or more, without a leading zero`,
-          ]
-        : []),
+      ...modulePathErrors(project.module),
+      ...(/^1\.\d+(?:\.\d+)?$/.test(project.version)
+        ? []
+        : ["--go-version: provide a Go version such as 1.26.0"]),
       ...(project.kinds.includes("library") && (GO_KEYWORDS.has(pkg) || pkg === "main")
         ? [
-            `module:go: its last word gives the package name '${pkg}', ${pkg === "main" ? "the package of a command" : "a Go keyword"}; choose another path`,
+            `--module: its last word gives the package name '${pkg}', ${pkg === "main" ? "the package of a command" : "a Go keyword"}; choose another path`,
           ]
         : []),
       // go build ./... skips these directories, a package under vendor/ cannot import the kit, and
@@ -733,7 +746,7 @@ export const GO_STACK: Stack = {
       ...(project.kinds.includes("cli") &&
       (/^([_.]|(testdata|vendor)$)/.test(bin) || MAJOR.test(bin))
         ? [
-            `module:go: its last word gives the command cmd/${bin}, which go build ./... skips, cannot build or go install names otherwise; choose another path`,
+            `--module: its last word gives the command cmd/${bin}, which go build ./... skips, cannot build or go install names otherwise; choose another path`,
           ]
         : []),
     ];
@@ -747,31 +760,6 @@ function allowed(paths: readonly string[]): string[] {
   return paths.flatMap((one) =>
     paths.some((other) => one.startsWith(`${other}/`)) ? [] : [`${one}$`, `${one}/`],
   );
-}
-
-/** The module paths a go.mod requires, in a `require` line or block, as Go reads them. */
-function required(gomod: string): string[] {
-  const found: string[] = [];
-  let block = false;
-  for (const line of gomod.split("\n").map((one) => one.replace(/\/\/.*$/, "").trim())) {
-    if (block && line === ")") {
-      block = false;
-      continue;
-    }
-    const entry = block ? line : /^require\s+([^(].*)$/.exec(line)?.[1];
-    block ||= /^require\s*\($/.test(line);
-    // a path and a version, each quoted or not, the version unread; a quoted path with an escape
-    // is left out, as Go never writes one
-    const m =
-      entry === undefined
-        ? null
-        : /^(?:"([^\s"\\]+)"\s*|([^\s"]+)\s+)(?:"[^"]*"|v\S+)$/.exec(entry);
-    const module = m?.[1] ?? m?.[2];
-    if (module !== undefined) {
-      found.push(module);
-    }
-  }
-  return found;
 }
 
 const GO_KEYWORDS = new Set([

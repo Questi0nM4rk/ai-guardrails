@@ -2,18 +2,15 @@
 
 ## Purpose
 
-qsm-stack is one documented, top-tier project setup (profiles, test setups and layers, checkers,
-git hooks, rules, architecture, contracts, examples) and the tool that copies the parts a person
-picks into a new or an existing project, then can measure a change against them. After the copy the
-project owns every file: qsm-stack keeps nothing there and never writes or enforces a rule the
-project did not choose. It proves a change did not make a project worse by running the project's own
-checkers, never by reading its source for rules of its own. It refuses to be a framework a project
-must stay in line with, a source of rules nobody asked for, or a gate that blocks without saying
-where.
+qsm-stack sets up and runs checks for the languages a project chooses. `init` writes checker
+configs and a gate selection, `languages` updates that selection, and `list` and `doctor` show
+the checkers and their availability. `create` starts a TypeScript or Go project with its checks.
+`install` and `uninstall` manage the project’s Git hooks. The project owns every file qsm-stack
+writes, and qsm-stack measures changes through the project’s checkers.
 
 A tool, in this specification, is a project with a `qsm.json` at its root. "The binary" is the
 binary that `qsm.json` names. The ten contracts below describe what qsm-stack's own binary does and
-what a CLI `init` creates starts out doing; qsm-stack judges no project by them.
+what a CLI `create` creates starts out doing; qsm-stack judges no project by them.
 
 ## Requirements
 

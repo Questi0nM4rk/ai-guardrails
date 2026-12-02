@@ -1,0 +1,179 @@
+import { lstatSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+import { type Call, type Handler, optionalString } from "../../lib/cli-base.ts";
+import { QsmError } from "../../lib/qsm-error.ts";
+import { type TuiQuestion } from "../../lib/tui.ts";
+import { required } from "../call.ts";
+import { git, scratchEnv } from "../engine/gitref.ts";
+import { goVersion } from "./inspect.ts";
+import { plan } from "./plan.ts";
+import {
+  type Choice,
+  offersFor,
+  type Project,
+  STACK_LANGUAGES,
+  STACKS,
+  type Stack,
+} from "./stacks.ts";
+import {
+  type Ask,
+  CANCELLED,
+  checkChoices,
+  choice,
+  one,
+  pathNotes,
+  promptOf,
+  reportActions,
+  targetOf,
+} from "./verbs.ts";
+
+function requireEmpty(dir: string): void {
+  const entries = readdirSync(dir).filter((entry) => entry !== ".git");
+  if (entries.length > 0) {
+    throw new QsmError("usage", `create needs an empty directory; found ${entries.join(", ")}`);
+  }
+  const dotGit = lstatSync(join(dir, ".git"), { throwIfNoEntry: false });
+  if (dotGit === undefined) {
+    return;
+  }
+  if (
+    (!dotGit.isDirectory() && !dotGit.isFile()) ||
+    git(dir, ["rev-parse", "--show-prefix"], { env: scratchEnv() }).stdout !== "\n"
+  ) {
+    throw new QsmError(
+      "usage",
+      ".git is not the Git metadata of this directory; choose an empty directory",
+    );
+  }
+}
+
+async function many(
+  call: Call,
+  prompt: Ask | null,
+  id: string,
+  question: string,
+  options: readonly Choice[],
+  recommended: readonly string[],
+  defaults?: readonly string[],
+): Promise<string[] | null> {
+  const given = optionalString(call, id);
+  const names = options.map((option) => option.id);
+  const picked =
+    given === undefined
+      ? prompt !== null && options.length > 0
+        ? await prompt({ id, kind: "many", prompt: question, options, recommended })
+        : defaults
+      : given === ""
+        ? []
+        : given.split(",").map((part) => part.trim());
+  if (picked === undefined) {
+    throw new QsmError(
+      "usage",
+      `--${id} is required with no terminal input; choose from ${names.join(", ")}`,
+    );
+  }
+  if (options.length === 0 && picked !== null && picked.length > 0) {
+    throw new QsmError("usage", `--${id}: none apply to the chosen stack and kinds`);
+  }
+  return picked === null
+    ? null
+    : [...new Set(picked.map((value) => choice(value, `--${id}`, names)))];
+}
+
+function text(id: string, prompt: string, recommended: string | undefined): TuiQuestion {
+  return {
+    id,
+    kind: "text",
+    prompt,
+    options: [],
+    recommended: recommended === undefined ? [] : [recommended],
+  };
+}
+
+function versionQuestion(call: Call, prompt: Ask | null, dir: string): TuiQuestion {
+  const recommended =
+    prompt === null || optionalString(call, "goVersion") !== undefined ? undefined : goVersion(dir);
+  return text("goVersion", "What is the minimum Go version?", recommended);
+}
+
+async function stackChoices(
+  call: Call,
+  prompt: Ask | null,
+  stack: Stack,
+  dir: string,
+): Promise<Project | null> {
+  const name = basename(dir);
+  const module = stack.asksModule
+    ? await one(call, prompt, text("module", "What is the Go module path?", name))
+    : name;
+  if (module === null) {
+    return null;
+  }
+  const version = stack.asksVersion
+    ? await one(call, prompt, versionQuestion(call, prompt, dir))
+    : "";
+  if (version === null) {
+    return null;
+  }
+  const kinds = await many(
+    call,
+    prompt,
+    "kinds",
+    "What does the project build?",
+    stack.kinds,
+    stack.recommendedKinds,
+    stack.kinds.length === 1 ? stack.recommendedKinds : undefined,
+  );
+  if (kinds === null) {
+    return null;
+  }
+  if (kinds.length === 0) {
+    throw new QsmError("usage", "--kinds: choose at least one kind");
+  }
+  const applicable = offersFor(stack, kinds);
+  const offers = await many(
+    call,
+    prompt,
+    "offers",
+    "What else does the project need?",
+    applicable,
+    applicable.filter((offer) => offer.recommended).map(({ id }) => id),
+    [],
+  );
+  return offers === null ? null : { name, module, version, kinds, offers };
+}
+
+const create: Handler = async (call) => {
+  const value = required(optionalString(call, "language"), "language");
+  const language = choice(value, "create a project in one language", STACK_LANGUAGES);
+  const stack = STACKS[language];
+  if (!stack.asksModule && optionalString(call, "module") !== undefined) {
+    throw new QsmError("usage", "--module applies to Go projects");
+  }
+  if (!stack.asksVersion && optionalString(call, "goVersion") !== undefined) {
+    throw new QsmError("usage", "--go-version applies to Go projects");
+  }
+  const dir = targetOf(call);
+  requireEmpty(dir);
+  const prompt = await promptOf(call);
+  const checks = await checkChoices(call, prompt, [language], false);
+  if (checks === null) {
+    return CANCELLED;
+  }
+  const project = await stackChoices(call, prompt, stack, dir);
+  if (project === null) {
+    return CANCELLED;
+  }
+  const errors = stack.refuse?.(project) ?? [];
+  if (errors.length > 0) {
+    throw new QsmError("usage", errors.join("\n"));
+  }
+  // The directory may have changed while the terminal was asking.
+  requireEmpty(dir);
+  return reportActions(dir, plan(dir, { ...checks, project: { language, value: project } }), [
+    ...pathNotes(),
+    ...(stack.offerCommands?.(project) ?? []),
+  ]);
+};
+
+export const createHandlers = { create };
