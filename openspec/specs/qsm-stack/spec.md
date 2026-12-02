@@ -12,8 +12,8 @@ must stay in line with, a source of rules nobody asked for, or a gate that block
 where.
 
 A tool, in this specification, is a project with a `qsm.json` at its root. "The binary" is the
-binary that `qsm.json` names. Every contract below is judged from outside the tool: by its
-`qsm.json`, by running the binary, and by what the run leaves on the machine.
+binary that `qsm.json` names. The ten contracts below describe what qsm-stack's own binary does and
+what a CLI `init` creates starts out doing; qsm-stack judges no project by them.
 
 ## Requirements
 
@@ -315,7 +315,8 @@ commit and on an unchanged tree after it.
 
 - **WHEN** `init apply` creates a TypeScript project in an empty directory, and it is built and
   committed
-- **THEN** `qsm-stack check` SHALL exit 0 there
+- **THEN** `qsm-stack check` SHALL exit 0 there, and its binary SHALL answer `nope --json` with one
+  envelope of code `usage` and exit 2
 
 ### Requirement: Init names a qsm-stack it cannot find on PATH
 
@@ -695,7 +696,8 @@ checker's config SHALL be read from that side's tree, never from the checkout on
 
 #### Scenario: The commit that adds go.mod
 
-- **WHEN** `HEAD` holds Go files and no `go.mod`, and the staged tree adds `go.mod`
+- **WHEN** `HEAD` holds Go files and the profile's `.golangci.json` and no `go.mod`, and the staged
+  tree adds `go.mod`
 - **THEN** `check` SHALL exit 0 and name `go-build: 0 -> <count>; a starting point`
 
 #### Scenario: A config removed from the index is missing, whatever the disk holds
