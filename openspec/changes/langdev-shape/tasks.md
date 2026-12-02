@@ -6,7 +6,7 @@
       the hook-kit dependency, the `harnesses` answer, the guard steps of `scripts/prove.ts`, the
       README text. Proof: `bun install` on a clean clone resolves; `bun test` green; `rg
       'qsm-stack-guard|opencode|\.pi/'` finds nothing in `src/`, `scripts/`, `README.md`.
-- [ ] 1.2 `src/init/plan.ts`, `types.ts`, `verbs.ts`, `qsm.json`, `src/cli.ts`: `Choices` replaces
+- [x] 1.2 `src/init/plan.ts`, `types.ts`, `verbs.ts`, `qsm.json`, `src/cli.ts`: `Choices` replaces
       the answers; `init [dir] --languages --profile --target --replace` with the TUI door;
       `init questions` and `init apply` removed. Proof: the scenarios of "Init sets up the checks
       of the languages the person picks", "A config that exists with other content is kept unless

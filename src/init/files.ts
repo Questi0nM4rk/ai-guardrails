@@ -1,92 +1,33 @@
-// Which files init wants in the directory, given the choices, and how an existing file merges.
-
-import { basename } from "node:path";
-import { hookFiles } from "../engine/git-hooks.ts";
-import { GATES_FILE, gatesConfigText } from "../engine/config.ts";
-import { profileFiles } from "../engine/profiles.ts";
-import type { GateName, Language } from "../engine/registry.ts";
-import { type Project, STACKS } from "./stacks.ts";
-import type { RepoFacts } from "./types.ts";
-
-/** The answers, read into what they decide. */
-export interface Choices {
-  readonly use: "new" | "existing";
-  /** the new project and the stack language it is written in; null for an existing one */
-  readonly created: { readonly language: Language; readonly project: Project } | null;
-  /** the kinds and offers chosen for each language of an existing repository its stack adopts */
-  readonly adopted: readonly {
-    readonly language: Language;
-    readonly kinds: readonly string[];
-    readonly offers: readonly string[];
-  }[];
-  readonly languages: readonly Language[];
-  readonly profile: string;
-  /** a language's target when it is not the default one: `{ ts: "browser" }` */
-  readonly targets: Readonly<Record<string, string>>;
-  readonly gates: readonly GateName[];
-  readonly gitHooks: boolean;
-}
+import { lstatSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { QsmError } from "../../lib/qsm-error.ts";
 
 export interface WantedFile {
   readonly path: string;
   readonly content: string;
-  /** written once, when absent; the project owns it from then on and it is never a question */
-  readonly seed?: true;
-  /** a hook git runs: written with its executable bit */
-  readonly executable?: true;
 }
 
-/** gitleaks with its own rule set: the config the secrets gate needs to run at all. */
-const GITLEAKS = "[extend]\nuseDefault = true\n";
-
-/** Every file init wants, in the order it writes them. */
-export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
-  // the gates are the project's selection whether or not a git hook calls them
-  const hooks = [...choices.gates];
-  const gates = gatesConfigText({
-    hooks: { "pre-commit": hooks, "pre-push": hooks },
-    languages: [...choices.languages],
-    ...(Object.keys(choices.targets).length > 0 ? { targets: { ...choices.targets } } : {}),
-    profile: choices.profile,
-  });
-  const files: WantedFile[] = [
-    ...(choices.created === null
-      ? []
-      : (STACKS[choices.created.language]?.files(choices.created.project) ?? [])),
-    ...choices.adopted.flatMap(
-      ({ language, kinds, offers }) =>
-        STACKS[language]?.adopt?.files(repo.existing, kinds, offers) ?? [],
-    ),
-    ...profileFiles(choices.profile, ["docs", "multi", ...choices.languages], choices.targets).map(
-      ({ file, content }) => ({ path: file, content }),
-    ),
-    ...(choices.gates.includes("secrets") ? [{ path: ".gitleaks.toml", content: GITLEAKS }] : []),
-    { path: GATES_FILE, content: gates },
-    // the hooks are the project's files: written once, then its own to change
-    ...(choices.gitHooks
-      ? hookFiles().map((file) => ({ ...file, seed: true as const, executable: true as const }))
-      : []),
-  ];
-  // two sources of one path become one file: the later is merged into the earlier where the file
-  // has a merge, and replaces it where it has none
-  const byPath = new Map<string, string>();
-  const seeds = new Set(files.filter((file) => file.seed === true).map((file) => file.path));
-  const executable = new Set(
-    files.filter((file) => file.executable === true).map((file) => file.path),
-  );
-  for (const { path, content } of files) {
-    const earlier = byPath.get(path);
-    byPath.set(
-      path,
-      earlier === undefined ? content : (mergeOf(path, earlier, content) ?? content),
-    );
+export function regularFile(dir: string, path: string): string | undefined {
+  const parts = path.split("/");
+  for (let at = 1; at < parts.length; at += 1) {
+    const parent = parts.slice(0, at).join("/");
+    const entry = lstatSync(join(dir, parent), { throwIfNoEntry: false });
+    if (entry === undefined) {
+      return undefined;
+    }
+    if (!entry.isDirectory()) {
+      throw new QsmError("usage", `${parent}: expected a directory for ${path}; move it and retry`);
+    }
   }
-  return [...byPath].map(([path, content]) => ({
-    path,
-    content,
-    ...(seeds.has(path) ? { seed: true as const } : {}),
-    ...(executable.has(path) ? { executable: true as const } : {}),
-  }));
+  const file = join(dir, path);
+  const entry = lstatSync(file, { throwIfNoEntry: false });
+  if (entry === undefined) {
+    return undefined;
+  }
+  if (!entry.isFile()) {
+    throw new QsmError("usage", `${path}: expected a regular file; move it and retry`);
+  }
+  return readFileSync(file, "utf8");
 }
 
 /** The widest line the formatter keeps an array on (oxfmt's default, measured). */

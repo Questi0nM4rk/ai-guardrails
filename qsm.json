@@ -10,56 +10,35 @@
     },
     "commands": {
       "qsm-stack init": {
-        "description": "Ask every setup question in the terminal, write the answers file, and apply it",
+        "description": "Set up checks for the chosen languages and profile",
         "args": [
           {
             "name": "dir",
             "type": "string",
             "positional": true,
-            "description": "the directory to set up (defaults to cwd)"
+            "description": "directory to set up (defaults to cwd)"
           },
           {
-            "name": "answers",
+            "name": "languages",
             "type": "string",
-            "description": "where the answers file is written (defaults to <dir>/.qsm-stack/answers.json)"
+            "description": "comma-separated languages to check"
+          },
+          { "name": "profile", "type": "string", "description": "checker profile" },
+          {
+            "name": "target",
+            "type": "string",
+            "description": "TypeScript target: node or browser"
+          },
+          {
+            "name": "replace",
+            "type": "string",
+            "repeatable": true,
+            "description": "replace the config at this relative path"
           },
           {
             "name": "frames",
             "type": "boolean",
-            "description": "print every frame as plain text and read the keys from stdin, for a capture"
-          }
-        ]
-      },
-      "qsm-stack init questions": {
-        "description": "List the setup questions still open, each with its options, a reason per option and the recommended one",
-        "args": [
-          {
-            "name": "dir",
-            "type": "string",
-            "positional": true,
-            "description": "the directory to set up (defaults to cwd)"
-          },
-          {
-            "name": "answers",
-            "type": "string",
-            "description": "the answers given so far, a JSON file of question id to answer"
-          }
-        ]
-      },
-      "qsm-stack init apply": {
-        "description": "Carry out the answers file: write what the answers chose, the configs and the gates, one result per action (exit 2 names every question without an answer)",
-        "args": [
-          {
-            "name": "dir",
-            "type": "string",
-            "positional": true,
-            "description": "the directory to set up (defaults to cwd)"
-          },
-          {
-            "name": "answers",
-            "type": "string",
-            "required": true,
-            "description": "the answers, a JSON file of question id to answer"
+            "description": "print plain TUI frames and read scripted keys from stdin"
           }
         ]
       },

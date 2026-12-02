@@ -1,14 +1,15 @@
 // init, step three: the plan carried out, one result per action. The only step that writes.
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, statSync } from "node:fs";
+import { writeAtomic } from "../../lib/fs.ts";
 import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
-import { pointGitAtHooks } from "../engine/git-hooks.ts";
+import { QsmError } from "../../lib/qsm-error.ts";
 import { git } from "../engine/gitref.ts";
 import type { Action, ActionResult } from "./types.ts";
 
-const WROTE = { create: "created", replace: "replaced", merge: "merged" } as const;
+const WROTE = { create: "created", replace: "replaced" } as const;
 
 function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail"> {
   switch (action.kind) {
@@ -21,7 +22,8 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
     case "write": {
       const path = join(dir, action.path);
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, action.content);
+      const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+      writeAtomic(path, action.content, mode);
       // git ignores a hook that is not executable, and then the gate never runs
       if (action.executable === true) {
         chmodSync(path, 0o755);
@@ -29,9 +31,9 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
       return { status: WROTE[action.how] };
     }
     case "keep":
-      return { status: action.same ? "unchanged" : "kept" };
-    case "git-hooks":
-      return pointGitAtHooks(dir);
+      return action.same
+        ? { status: "unchanged" }
+        : { status: "kept", detail: `pass --replace ${action.path} to replace it` };
     case "run": {
       const cwd = join(dir, action.cwd);
       mkdirSync(cwd, { recursive: true });
@@ -46,7 +48,9 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
         : { status: "failed", detail: (result.error?.message ?? result.stderr).trim() };
     }
     default:
-      throw new Error(`unknown action '${String(action satisfies never)}'`);
+      throw new QsmError("failed", `unknown setup action '${String(action satisfies never)}'`, {
+        next: "report the command that produced this setup plan",
+      });
   }
 }
 
