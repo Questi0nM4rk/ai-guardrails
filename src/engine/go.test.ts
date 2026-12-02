@@ -76,7 +76,9 @@ test("init leaves an existing module's Go files alone, and a new lint finding is
   expect(gitStatus.stdout).toBe("");
   expect(check.exit).toBe(3);
   expect(check.stdout).toContain("golangci-lint");
-  expect(check.stdout).toContain("errcheck");
+  expect(check.stdout).toContain(
+    "main.go:10:11: errcheck Error return value of `os.Remove` is not checked",
+  );
 }, 120_000);
 
 test("a go.mod that asks for a newer Go is missing, named by its version, and downloads nothing", () => {
@@ -88,4 +90,68 @@ test("a go.mod that asks for a newer Go is missing, named by its version, and do
 
   expect(check.exit).toBe(4);
   expect(check.stderr).toContain("go.mod asks for go 1.99.0");
+}, 120_000);
+
+function forbidigoConfig(message: string): string {
+  return JSON.stringify({
+    version: "2",
+    linters: {
+      default: "none",
+      enable: ["forbidigo"],
+      settings: { forbidigo: { forbid: [{ pattern: "^fmt\\.Println$", msg: message }] } },
+    },
+  });
+}
+
+function forbidigoModule(): string {
+  const dir = goModule("1.27");
+  writeIn(dir, ".golangci.json", forbidigoConfig("original wording"));
+  writeIn(
+    dir,
+    "finding.go",
+    'package main\n\nimport "fmt"\n\nfunc first() { fmt.Println("first") }\n',
+  );
+  expect(sh(dir, ["git", "add", ".golangci.json", "finding.go"]).exit).toBe(0);
+  expect(
+    sh(dir, [
+      "git",
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "commit",
+      "-qm",
+      "existing lint finding",
+    ]).exit,
+  ).toBe(0);
+  return dir;
+}
+
+test("rewording a forbidigo finding leaves the staged tree no worse", () => {
+  const dir = forbidigoModule();
+  writeIn(dir, ".golangci.json", forbidigoConfig("new wording"));
+  expect(sh(dir, ["git", "add", ".golangci.json"]).exit).toBe(0);
+
+  const check = sh(dir, [process.execPath, CLI, "check", "--all-findings", "--json"]);
+
+  expect(check.stdout).toContain("golangci-lint: 1 -> 1");
+  expect(check.stdout).toContain("new wording");
+  expect(check.stdout).not.toContain("; worse:");
+  expect(check.exit).toBe(0);
+}, 120_000);
+
+test("a forbidigo finding in another staged file is worse", () => {
+  const dir = forbidigoModule();
+  writeIn(
+    dir,
+    "another.go",
+    'package main\n\nimport "fmt"\n\nfunc second() { fmt.Println("second") }\n',
+  );
+  expect(sh(dir, ["git", "add", "another.go"]).exit).toBe(0);
+
+  const check = sh(dir, [process.execPath, CLI, "check"]);
+
+  expect(check.stderr).toContain("golangci-lint: 1 -> 2");
+  expect(check.stderr).toContain("worse: another.go");
+  expect(check.exit).toBe(3);
 }, 120_000);

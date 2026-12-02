@@ -13,6 +13,7 @@ interface Location {
 /** One finding. */
 export interface Finding {
   identity: string;
+  message?: string;
   locations: readonly Location[];
 }
 
@@ -36,10 +37,22 @@ function location(path: string, line?: unknown, column?: unknown): Location {
 
 /** A finding at one place, or with no place when the tool named no file —
  * which drops the whole side's per-file detail in `tallyOf`, on purpose. */
-function at(identity: string, path: unknown, line?: unknown, column?: unknown): Finding {
+function at(
+  identity: string,
+  path: unknown,
+  line?: unknown,
+  column?: unknown,
+  message?: string,
+): Finding {
   const locations =
     typeof path === "string" && path.length > 0 ? [location(path, line, column)] : [];
-  return { identity, locations };
+  if (identity === "") {
+    return { identity: message?.trim() ?? "", locations };
+  }
+  const text = message?.trim();
+  return text === undefined || text === ""
+    ? { identity, locations }
+    : { identity, locations, message: `${identity} ${text}` };
 }
 
 /** The tally of a side from its findings. */
@@ -105,7 +118,7 @@ function tallyLines(
   return tallyOf(findings);
 }
 
-/** `oxlint --format json`: `{ diagnostics: [{ code, filename, labels: [{ span: { line, column } }] }] }`. */
+/** `oxlint --format json`: each diagnostic names its code, message, filename and label spans. */
 export function countOxlint(stdout: string): Tally | null {
   const diagnostics = recordsOf(jsonObject(stdout)?.diagnostics);
   if (diagnostics === null) {
@@ -114,7 +127,7 @@ export function countOxlint(stdout: string): Tally | null {
   return tallyOf(
     diagnostics.map((d) => {
       const span = recordOf(recordsOf(d.labels)?.[0]?.span);
-      return at(str(d.code), d.filename, num(span?.line), num(span?.column));
+      return at(str(d.code), d.filename, num(span?.line), num(span?.column), str(d.message));
     }),
   );
 }
@@ -131,20 +144,22 @@ function tallyJsonArray(stdout: string, toFinding: (item: Rec) => Finding): Tall
 export function countRuff(stdout: string): Tally | null {
   return tallyJsonArray(stdout, (r) => {
     const loc = recordOf(r.location) ?? {};
-    return at(`${str(r.code)} ${str(r.message)}`.trim(), r.filename, num(loc.row), num(loc.column));
+    return at(str(r.code), r.filename, num(loc.row), num(loc.column), str(r.message));
   });
 }
 
 /** shellcheck -f json: file, line, column, numeric code, message. */
 export function countShellcheck(stdout: string): Tally | null {
-  return tallyJsonArray(stdout, (r) =>
-    at(
-      `SC${str(num(r.code)?.toString())} ${str(r.message)}`.trim(),
+  return tallyJsonArray(stdout, (r) => {
+    const code = num(r.code);
+    return at(
+      code === undefined ? "" : `SC${code}`,
       r.file,
       num(r.line),
       num(r.column),
-    ),
-  );
+      str(r.message),
+    );
+  });
 }
 
 /**
@@ -278,9 +293,15 @@ export function countDotnetFormatReport(
       continue;
     }
     for (const change of changes) {
-      const identity = `${str(change.DiagnosticId)} ${str(change.FormatDescription)}`.trim();
+      const description = str(change.FormatDescription).trim();
       findings.push(
-        at(identity || UNFORMATTED, path, num(change.LineNumber), num(change.CharNumber)),
+        at(
+          str(change.DiagnosticId) || (description === "" ? UNFORMATTED : ""),
+          path,
+          num(change.LineNumber),
+          num(change.CharNumber),
+          description,
+        ),
       );
     }
   }
@@ -290,9 +311,14 @@ export function countDotnetFormatReport(
 function sarifFinding(result: Rec): Finding {
   const physical = recordOf(recordsOf(result.locations)?.[0]?.physicalLocation);
   const uri = str(recordOf(physical?.artifactLocation)?.uri).replace(/^file:\/\//, "");
-  const identity = `${str(result.ruleId)} ${str(recordOf(result.message)?.text)}`.trim();
   const region = recordOf(physical?.region);
-  return at(identity, uri, num(region?.startLine), num(region?.startColumn));
+  return at(
+    str(result.ruleId),
+    uri,
+    num(region?.startLine),
+    num(region?.startColumn),
+    str(recordOf(result.message)?.text),
+  );
 }
 
 /** SARIF 2.x: `runs[].results`. */
@@ -331,10 +357,11 @@ export function countPyright(stdout: string, _stderr: string, _exitCode: number)
       const line = num(start.line);
       const column = num(start.character);
       return at(
-        `${str(d.rule)} ${str(d.message)}`.trim(),
+        str(d.rule),
         d.file,
         line === undefined ? undefined : line + 1,
         column === undefined ? undefined : column + 1,
+        str(d.message),
       );
     }),
   );
@@ -348,7 +375,7 @@ export function countBanditJson(stdout: string, _stderr: string, _exitCode: numb
   }
   return tallyOf(
     results.map((r) =>
-      at(`${str(r.test_id)} ${str(r.issue_text)}`.trim(), r.filename, num(r.line_number)),
+      at(str(r.test_id), r.filename, num(r.line_number), undefined, str(r.issue_text)),
     ),
   );
 }
@@ -391,7 +418,13 @@ export function countSemgrep(stdout: string, _stderr: string, _exitCode: number)
   return tallyOf(
     results.map((r) => {
       const start = recordOf(r.start) ?? {};
-      return at(ruleIdOf(str(r.check_id)), r.path, num(start.line), num(start.col));
+      return at(
+        ruleIdOf(str(r.check_id)),
+        r.path,
+        num(start.line),
+        num(start.col),
+        str(recordOf(r.extra)?.message),
+      );
     }),
   );
 }
@@ -549,7 +582,7 @@ function dotnetDiagnostic(line: string): { key: string; finding: Finding } | nul
   const path = rawPath.trim();
   return {
     key: `${code}:${message}:${path}`,
-    finding: at(`${code} ${message}`.trim(), path, Number(lineNo), Number(column)),
+    finding: at(code, path, Number(lineNo), Number(column), message),
   };
 }
 
@@ -583,8 +616,13 @@ function isClippyFinding(record: Rec, message: Rec | null): boolean {
 function clippyFinding(message: Rec | null): Finding {
   const spans = recordsOf(message?.spans) ?? [];
   const span = spans.find((s) => s.is_primary === true) ?? spans[0];
-  const identity = `${str(recordOf(message?.code)?.code)} ${str(message?.message)}`.trim();
-  return at(identity, span?.file_name, num(span?.line_start), num(span?.column_start));
+  return at(
+    str(recordOf(message?.code)?.code),
+    span?.file_name,
+    num(span?.line_start),
+    num(span?.column_start),
+    str(message?.message),
+  );
 }
 
 /** cargo's JSON stream, one record per line. A nonzero exit with no clippy
@@ -655,10 +693,11 @@ function markdownlintFinding(line: string): Finding | null {
   }
   const description = (m[5] ?? "").replace(/\s*\[Context:.*$/, "").trim();
   return at(
-    `${m[4]} ${description}`,
+    str(m[4]).split("/")[0] ?? "",
     m[1],
     Number(m[2]),
     m[3] === undefined ? undefined : Number(m[3]),
+    description,
   );
 }
 
@@ -689,10 +728,11 @@ export function countGolangci(stdout: string, exitCode: number): Tally | null {
     issues.map((issue) => {
       const pos = recordOf(issue.Pos);
       return at(
-        `${str(issue.FromLinter)} ${str(issue.Text)}`,
+        str(issue.FromLinter),
         pos?.Filename,
         num(pos?.Line),
         num(pos?.Column),
+        str(issue.Text),
       );
     }),
   );
