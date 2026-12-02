@@ -197,15 +197,14 @@ where no repository is. The project SHALL build, and `check` SHALL pass on its f
 
 ### Requirement: Create changes the directory only when it succeeded
 
-`create` SHALL write the project and run its setup commands in `.qsm-stack-create/` inside the
-directory, run `git init` there when the directory holds no repository, and move the result into
+`create` SHALL write the project and run its setup commands in its stage inside the directory, run `git init` there when the directory holds no repository, and move the result into
 the directory only when every write and command succeeded. On any failure, a failed move included,
-it SHALL put back what it moved and remove `.qsm-stack-create/`, so the directory is left as it was.
+it SHALL put back what it moved and remove the stage, so the directory is left as it was.
 
 #### Scenario: A created project holds no staging directory
 
 - **WHEN** `create ts` succeeds in an empty directory
-- **THEN** the directory SHALL hold the project and `.git`, and no `.qsm-stack-create`
+- **THEN** the directory SHALL hold the project and `.git`, and no stage
 
 #### Scenario: A move that fails halfway leaves the directory as it was
 
@@ -213,16 +212,34 @@ it SHALL put back what it moved and remove `.qsm-stack-create/`, so the director
 - **THEN** the entries already moved SHALL be back in the staging directory, the directory SHALL
   hold what it held before, and `create` SHALL fail with the entry's error
 
-### Requirement: Create removes the stage an earlier create left
+### Requirement: Create removes the stage an earlier create left, and only that
 
-When `.qsm-stack-create/` is the only entry of the directory besides `.git`, a create that ended
-before its cleanup left it, and `create` SHALL remove it and print a line that names the removal.
+A create SHALL name its stage `.qsm-stack-create.<pid>.<random>` after its own process. Once its
+arguments are valid, `create` SHALL remove each such stage whose pid is no longer alive and print a
+line naming each removal. Any other entry, including a live create's stage and a directory named
+`.qsm-stack-create`, is refused by the empty-directory rule and SHALL never be removed or changed.
 
 #### Scenario: A create that was killed is cleaned up by the next
 
-- **WHEN** a `create go` is killed after it made `.qsm-stack-create/`, and `create go` runs again
-  in that directory
-- **THEN** it SHALL print a line naming `.qsm-stack-create`, exit 0, and make the project
+- **WHEN** a `create go` is killed after it made its stage, and `create go` runs again in that
+  directory
+- **THEN** it SHALL print a line naming the stage it removes, exit 0, and make the project
+
+#### Scenario: A directory the person made is never removed
+
+- **WHEN** the directory holds `.qsm-stack-create/notes.txt` and `create ts` runs
+- **THEN** it SHALL exit 2 naming `.qsm-stack-create`, and `notes.txt` SHALL keep its bytes
+
+#### Scenario: A live stage is named and kept
+
+- **WHEN** the directory holds `.qsm-stack-create.<pid>.<random>` of a live process and `create ts`
+  runs
+- **THEN** it SHALL exit 2 naming that stage, and the stage SHALL stay
+
+#### Scenario: A refused argument removes nothing
+
+- **WHEN** the directory holds the stage of a dead create and `create ts --kinds nope` runs
+- **THEN** it SHALL exit 2 and the stage SHALL stay
 
 ### Requirement: Setup names a qsm-stack it cannot find on PATH
 

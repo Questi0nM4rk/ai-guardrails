@@ -1,8 +1,8 @@
-import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { lstatSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Call, type Handler, optionalString } from "../../lib/cli-base.ts";
-import { say } from "../../lib/fs.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
+import { deadRunDirs, runTempDir, sweepNamed } from "../../lib/reap.ts";
 import { type TuiQuestion } from "../../lib/tui.ts";
 import { required } from "../call.ts";
 import { setupGit } from "../engine/gitref.ts";
@@ -24,21 +24,21 @@ import {
 } from "./verbs.ts";
 import type { Choices } from "./types.ts";
 
-/** Where create builds the project inside the target before anything reaches the target. */
+/** The name a create's stage carries before its pid: the stage is `<STAGE>.<pid>.<random>` inside
+ * the target, so a later run tells a dead create's stage from a live one's and from anything the
+ * person made. */
 const STAGE = ".qsm-stack-create";
 
-/** A create killed mid-run leaves the stage, and then the directory is not empty. When the stage
- * is all there is besides `.git`, it is that earlier run's, and it goes. */
-function removeStaleStage(dir: string): void {
-  const entries = readdirSync(dir).filter((entry) => entry !== ".git");
-  if (entries.length === 1 && entries[0] === STAGE) {
-    rmSync(join(dir, STAGE), { recursive: true, force: true });
-    say(`qsm-stack: removed ${join(dir, STAGE)}, left by a create that ended before its cleanup`);
-  }
+/** Removes the stages of creates that ended before their cleanup, naming each. */
+function removeDeadStages(dir: string): void {
+  sweepNamed(STAGE, dir, "left by a create that ended before its cleanup");
 }
 
+/** Refuses a directory that holds anything but `.git`. The stage of a dead create is not counted:
+ * it goes once the arguments are valid, and a live create's stage is refused by name. */
 function requireEmpty(dir: string): void {
-  const entries = readdirSync(dir).filter((entry) => entry !== ".git");
+  const dead = new Set(deadRunDirs(STAGE, dir).map((path) => basename(path)));
+  const entries = readdirSync(dir).filter((entry) => entry !== ".git" && !dead.has(entry));
   if (entries.length > 0) {
     throw new QsmError("usage", `create needs an empty directory; found ${entries.join(", ")}`);
   }
@@ -164,7 +164,6 @@ const create: Handler = async (call) => {
     throw new QsmError("usage", "--go-version applies to Go projects");
   }
   const dir = targetOf(call);
-  removeStaleStage(dir);
   requireEmpty(dir);
   const prompt = await promptOf(call);
   const checks = await checkChoices(call, prompt, [language], false);
@@ -179,6 +178,7 @@ const create: Handler = async (call) => {
   if (errors.length > 0) {
     throw new QsmError("usage", errors.join("\n"));
   }
+  removeDeadStages(dir);
   // The directory may have changed while the terminal was asking.
   requireEmpty(dir);
   return build(dir, { ...checks, project: { language, value: project } }, [
@@ -212,8 +212,7 @@ export function moveInto(stage: string, dir: string): void {
  * only when every action succeeded, so a failed create leaves `dir` as it was. `git init` runs in
  * the stage when `dir` has no repository, so `.git` moves with the project. */
 function build(dir: string, choices: Choices, notes: readonly string[]) {
-  const stage = join(dir, STAGE);
-  mkdirSync(stage);
+  const stage = runTempDir(STAGE, dir);
   try {
     const repository = lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) !== undefined;
     const staged = apply(stage, plan(stage, choices));

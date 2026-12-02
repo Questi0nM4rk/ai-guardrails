@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 import { moveInto } from "./create.ts";
@@ -76,6 +76,51 @@ test("create refuses multiple languages, unknown stacks, and nonempty directorie
   expect(refused.status).toBe(2);
   expect(refused.stderr).toContain("README.md");
   expect(readdirSync(dir)).toEqual(["README.md"]);
+});
+
+test("create touches only the stages of dead creates: a person's .qsm-stack-create survives, a live one is named", () => {
+  const dir = join(sandboxDir("qsm-create-stage-"), "demo");
+  writeIn(dir, ".qsm-stack-create/notes.txt", "mine\n");
+
+  const mine = run(dir, STACK, ["create", "ts", "--profile", "general", "--no-input"]);
+
+  expect(mine.status).toBe(2);
+  expect(mine.stderr).toContain(".qsm-stack-create");
+  expect(readFileSync(join(dir, ".qsm-stack-create/notes.txt"), "utf8")).toBe("mine\n");
+
+  // a stage named for this live test process is a concurrent create's: refused by name
+  const live = `.qsm-stack-create.${process.pid}.abc123`;
+  mkdirSync(join(dir, live));
+  rmSync(join(dir, ".qsm-stack-create"), { recursive: true });
+  const refused = run(dir, STACK, ["create", "ts", "--profile", "general", "--no-input"]);
+
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain(live);
+  expect(readdirSync(dir)).toEqual([live]);
+
+  // a stage of a dead create stays while the arguments are refused, and goes once they are valid
+  rmSync(join(dir, live), { recursive: true });
+  const ended = spawnSync("true").pid;
+  const dead = `.qsm-stack-create.${ended}.abc123`;
+  mkdirSync(join(dir, dead));
+  const bad = run(dir, STACK, [
+    "create",
+    "ts",
+    "--profile",
+    "general",
+    "--kinds",
+    "nope",
+    "--no-input",
+  ]);
+
+  expect(bad.status).toBe(2);
+  expect(readdirSync(dir)).toEqual([dead]);
+
+  const made = run(dir, STACK, ["create", "ts", "--profile", "general", "--no-input"]);
+
+  expect(made.status).toBe(0);
+  expect(made.stderr).toContain(`removed ${join(dir, dead)}`);
+  expect(readdirSync(dir)).not.toContain(dead);
 });
 
 test("a move into the directory that fails halfway puts back what it moved", () => {

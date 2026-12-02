@@ -294,13 +294,16 @@ test("a create killed mid-run is cleaned up by the next one, which names the rem
   );
 
   expect(killed.exit).toBeNull();
-  expect(readdirSync(dir)).toEqual([".qsm-stack-create"]);
+  const [left, ...others] = readdirSync(dir);
+  expect(left).toMatch(/^\.qsm-stack-create\.\d+\./);
+  expect(others).toEqual([]);
 
   const again = create(dir, "example.com/demo", "library", "--no-input");
 
   expect(again.exit).toBe(0);
-  expect(again.stderr).toContain("qsm-stack: removed ");
-  expect(again.stderr).toContain(".qsm-stack-create, left by a create that ended before");
-  expect(readdirSync(dir)).not.toContain(".qsm-stack-create");
+  expect(again.stderr).toContain(
+    `.qsm-stack-create: removed ${join(dir, left ?? "")}, left by a create that ended before`,
+  );
+  expect(readdirSync(dir)).not.toContain(left);
   expect(existsSync(join(dir, "go.mod"))).toBe(true);
 }, 120_000);

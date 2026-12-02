@@ -196,7 +196,7 @@ export function runTempDir(tool: string, base: string = tmpdir()): string {
 
 /** The temp directories under `base` that runs of `tool` made and that ended without removing
  * them; a live run's directory is not listed. */
-function deadRunDirs(tool: string, base: string = tmpdir()): string[] {
+export function deadRunDirs(tool: string, base: string = tmpdir()): string[] {
   const prefix = `${tool}.`;
   return readdirSync(base)
     .filter((name) => name.startsWith(prefix))
