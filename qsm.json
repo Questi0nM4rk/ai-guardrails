@@ -136,6 +136,38 @@
           }
         ]
       },
+      "qsm-stack create": {
+        "description": "Create a TypeScript or Go project in an empty directory",
+        "args": [
+          {
+            "name": "language",
+            "type": "string",
+            "positional": true,
+            "required": true,
+            "description": "one stack: go or ts"
+          },
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "empty directory to create the project in (defaults to cwd)"
+          },
+          { "name": "profile", "type": "string", "description": "checker profile" },
+          { "name": "kinds", "type": "string", "description": "comma-separated project kinds" },
+          { "name": "offers", "type": "string", "description": "comma-separated offers to add" },
+          { "name": "module", "type": "string", "description": "Go module path" },
+          {
+            "name": "goVersion",
+            "type": "string",
+            "description": "minimum Go version written to go.mod"
+          },
+          {
+            "name": "frames",
+            "type": "boolean",
+            "description": "print plain TUI frames and read scripted keys from stdin"
+          }
+        ]
+      },
       "qsm-stack check": {
         "description": "Compare what is staged against a reference commit through every selected checker (exit 3 = worse, 4 = a checker is missing)",
         "args": [

@@ -11,6 +11,23 @@ import type { Action, ActionResult } from "./types.ts";
 
 const WROTE = { create: "created", replace: "replaced" } as const;
 
+function runCommand(
+  dir: string,
+  action: Extract<Action, { kind: "run" }>,
+): Pick<ActionResult, "status" | "detail"> {
+  const cwd = join(dir, action.cwd);
+  mkdirSync(cwd, { recursive: true });
+  const [command = "", ...args] = action.argv;
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, ...action.env },
+  });
+  return result.status === 0
+    ? { status: "done" }
+    : { status: "failed", detail: (result.error?.message ?? result.stderr).trim() };
+}
+
 function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail"> {
   switch (action.kind) {
     case "git-init": {
@@ -30,19 +47,8 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
       return action.same
         ? { status: "unchanged" }
         : { status: "kept", detail: `pass --replace ${action.path} to replace it` };
-    case "run": {
-      const cwd = join(dir, action.cwd);
-      mkdirSync(cwd, { recursive: true });
-      const [command = "", ...args] = action.argv;
-      const result = spawnSync(command, args, {
-        cwd,
-        encoding: "utf8",
-        env: { ...process.env, ...action.env },
-      });
-      return result.status === 0
-        ? { status: "done" }
-        : { status: "failed", detail: (result.error?.message ?? result.stderr).trim() };
-    }
+    case "run":
+      return runCommand(dir, action);
     default:
       throw new QsmError("failed", `unknown setup action '${String(action satisfies never)}'`, {
         next: "report the command that produced this setup plan",

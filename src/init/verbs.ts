@@ -12,6 +12,7 @@ import {
 import { fail, type Outcome, ok, onPath } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { ask, askScripted, keysOf, type TuiQuestion } from "../../lib/tui.ts";
+import { toKebab } from "../../lib/qsm-manifest.ts";
 import { dirOf } from "../call.ts";
 import { listProfiles } from "../engine/profiles.ts";
 import { LANGUAGES, LANGUAGE_TABLE, type Language, type LanguageInfo } from "../engine/registry.ts";
@@ -114,13 +115,14 @@ export async function one(
   if (defaultValue !== undefined) {
     return defaultValue;
   }
-  throw new QsmError("usage", `--${question.id} is required with no terminal input`);
+  throw new QsmError("usage", `--${toKebab(question.id)} is required with no terminal input`);
 }
 
 export async function checkChoices(
   call: Call,
   prompt: Ask | null,
   languages: readonly Language[],
+  askTarget = true,
 ): Promise<Choices | null> {
   const profiles = listProfiles();
   const profile = await one(call, prompt, {
@@ -133,9 +135,10 @@ export async function checkChoices(
   if (profile === null) {
     return null;
   }
-  const target = languages.includes("ts")
-    ? await one(call, prompt, TARGET, "node")
-    : (optionalString(call, "target") ?? "node");
+  const target =
+    askTarget && languages.includes("ts")
+      ? await one(call, prompt, TARGET, "node")
+      : (optionalString(call, "target") ?? "node");
   if (target === null) {
     return null;
   }
@@ -227,7 +230,11 @@ const init: Handler = async (call) => {
     throw new QsmError("usage", "--languages is required with no terminal input");
   }
   const picked =
-    given === undefined ? await prompt?.(fromTui(dir)) : given.split(",").map((id) => id.trim());
+    given === undefined
+      ? await prompt?.(fromTui(dir))
+      : given.trim() === ""
+        ? []
+        : given.split(",").map((id) => id.trim());
   if (picked === null || picked === undefined) {
     return CANCELLED;
   }

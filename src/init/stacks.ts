@@ -1,9 +1,8 @@
-// The languages init can create a new project in, one entry each. An entry says what a project of
-// it can be (its kinds), what a person may add (its offers), the files the answers come to, and
+// The languages create supports, one entry each. An entry says what a project of
+// it can be (its kinds), what a person may add (its offers), the files it writes, and
 // the commands that finish the setup. A new language is one entry; a new kind or offer is a few
 // lines inside one entry and touches nothing else.
 
-import type { Language } from "../engine/registry.ts";
 import type { WantedFile } from "./files.ts";
 import { TS_STACK } from "./project.ts";
 import { GO_STACK } from "./stack-go.ts";
@@ -21,7 +20,7 @@ export interface Offer extends Choice {
   readonly recommended: boolean;
 }
 
-/** What the answers say about the new project. */
+/** The choices made about the new project. */
 export interface Project {
   /** the directory's name: the binary's and the package's, unless the stack asks a module path */
   readonly name: string;
@@ -37,10 +36,8 @@ export interface Project {
 export interface Command {
   readonly argv: readonly string[];
   readonly cwd: string;
-  /** variables it runs with, beside init's own */
+  /** variables it runs with, beside the caller's */
   readonly env?: Readonly<Record<string, string>>;
-  /** the file it creates; a command whose file exists already ran and is not run again */
-  readonly creates?: string;
 }
 
 export interface Stack {
@@ -48,41 +45,24 @@ export interface Stack {
   readonly kinds: readonly Choice[];
   readonly recommendedKinds: readonly string[];
   readonly offers: readonly Offer[];
-  /** whether init asks a module path (`module:<language>`) */
+  /** whether create asks for a module path */
   readonly asksModule: boolean;
-  /** whether init asks the minimum language version (`version:<language>`) */
+  /** whether create asks for a minimum language version */
   readonly asksVersion: boolean;
-  /** the file init writes once every setup command succeeded; while it is absent the setup runs
-   * again, so a run cut short by a failed command is finished by the next */
-  readonly marker?: string;
   /** what is wrong with the project the answers describe, one line each */
   readonly refuse?: (project: Project) => string[];
-  readonly files: (project: Project) => WantedFile[];
+  readonly files: (project: Project, checks: readonly WantedFile[]) => WantedFile[];
   readonly setup: (project: Project) => Command[];
-  /** how init takes in an existing repository of this stack */
-  readonly adopt?: Adopt;
+  readonly offerCommands?: (project: Project) => string[];
 }
 
-export interface Adopt {
-  /** the files init writes for the kinds and offers chosen, or null when the repository holds no
-   * project of this stack; init asks the kinds only where it is not */
-  readonly files: (
-    existing: (path: string) => string | undefined,
-    kinds: readonly string[],
-    offers: readonly string[],
-  ) => WantedFile[] | null;
-  /** the kinds the repository's files show, recommended in the kinds question */
-  readonly kinds: (files: readonly string[]) => string[];
-  /** the offers an existing repository may take: those that write only rules */
-  readonly offers: readonly string[];
+export const STACKS = { go: GO_STACK, ts: TS_STACK };
+export type StackLanguage = keyof typeof STACKS;
+function isStackLanguage(name: string): name is StackLanguage {
+  return Object.hasOwn(STACKS, name);
 }
 
-export const STACKS: Readonly<Partial<Record<Language, Stack>>> = { ts: TS_STACK, go: GO_STACK };
-
-/** The stack languages among `languages`, in table order. */
-export function stackLanguages(languages: readonly Language[]): Language[] {
-  return languages.filter((language) => STACKS[language] !== undefined);
-}
+export const STACK_LANGUAGES = Object.keys(STACKS).filter(isStackLanguage);
 
 /** The offers that apply to the chosen kinds. */
 export function offersFor(stack: Stack, kinds: readonly string[]): Offer[] {

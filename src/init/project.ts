@@ -154,8 +154,13 @@ function projectFiles(name: string): WantedFile[] {
   ];
 }
 
-/** The files a new project makes its own after init wrote them once. */
-const SEEDS = new Set(["README.md", "qsm.json", "src/cli.ts", "src/cli.test.ts"]);
+function refuse(project: { name: string }): string[] {
+  return /^[a-z0-9][a-z0-9._-]*$/.test(project.name)
+    ? []
+    : [
+        `'${project.name}' cannot name a TypeScript package and binary; choose a name with lowercase letters, digits, periods, underscores and hyphens`,
+      ];
+}
 
 export const TS_STACK: Stack = {
   label: "TypeScript",
@@ -170,12 +175,12 @@ export const TS_STACK: Stack = {
   offers: [],
   asksModule: false,
   asksVersion: false,
+  refuse,
   // the kit comes with the project it serves, never with the language
-  files: (project) => [
-    ...Object.entries(KIT_DATA).map(([path, content]) => ({ path, content, seed: true as const })),
-    ...projectFiles(project.name).map((file) =>
-      SEEDS.has(file.path) ? { ...file, seed: true as const } : file,
-    ),
+  files: (project, checks) => [
+    ...Object.entries(KIT_DATA).map(([path, content]) => ({ path, content })),
+    ...projectFiles(project.name),
+    ...checks,
   ],
   setup: () => [],
 };

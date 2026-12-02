@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
+import { isRecord } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 
 export interface WantedFile {
@@ -70,10 +71,6 @@ function jsonText(value: unknown, indent: string, lead: string, trail: string): 
   return JSON.stringify(value);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isList(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
@@ -92,17 +89,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function parsedObject(text: string): Record<string, unknown> | null {
-  try {
-    const value: unknown = JSON.parse(text);
-    return isRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-/** `theirs` with every key of `ours` it lacks, at every depth, and every entry of a list of
- * `ours` that the same list of `theirs` lacks: what the project wrote stays. */
+/** Combine an embedded profile with an offer’s rule additions. */
 function mergedObject(
   theirs: Readonly<Record<string, unknown>>,
   ours: Readonly<Record<string, unknown>>,
@@ -122,32 +109,13 @@ function mergedObject(
   return out;
 }
 
-/**
- * The file's own content with what init wants added, or null when this kind of file has no merge:
- * a JSON object gains the keys it lacks, a `.gitignore` the lines it lacks. Anything else is kept
- * or replaced whole, because a merge nobody defined would write a file nobody chose.
- */
-export function mergeOf(path: string, existing: string, wanted: string): string | null {
-  if (basename(path) === ".gitignore") {
-    const have = new Set(existing.split("\n"));
-    const added = wanted.split("\n").filter((line) => line !== "" && !have.has(line));
-    return added.length === 0 ? existing : `${existing.replace(/\n*$/, "\n")}${added.join("\n")}\n`;
+/** Add a create offer's rules to the embedded profile before writing the new file. */
+export function addProfileRules(profile: string, rules: Readonly<Record<string, unknown>>): string {
+  const base: unknown = JSON.parse(profile);
+  if (!isRecord(base)) {
+    throw new QsmError("failed", "the embedded Go profile is not a JSON object", {
+      next: "report the invalid embedded Go profile",
+    });
   }
-  if (!path.endsWith(".json")) {
-    return null;
-  }
-  const theirs = parsedObject(existing);
-  const ours = parsedObject(wanted);
-  if (theirs === null || ours === null) {
-    return null;
-  }
-  const merged = mergedObject(theirs, ours);
-  // unchanged when nothing was added, so a second run rewrites nothing
-  if (JSON.stringify(merged) === JSON.stringify(theirs)) {
-    return existing;
-  }
-  // oxfmt lays package.json out as JSON.stringify does, every other JSON file by its width
-  return basename(path) === "package.json"
-    ? `${JSON.stringify(merged, null, 2)}\n`
-    : `${jsonText(merged, "", "", "")}\n`;
+  return `${jsonText(mergedObject(base, rules), "", "", "")}\n`;
 }

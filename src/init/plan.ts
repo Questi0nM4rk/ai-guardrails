@@ -1,6 +1,9 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
 import { GATES_FILE, gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import { regularFile, type WantedFile } from "./files.ts";
+import { STACKS } from "./stacks.ts";
 import type { Action, Choices } from "./types.ts";
 
 function fileAction(dir: string, file: WantedFile, replace: ReadonlySet<string>): Action {
@@ -16,19 +19,48 @@ function fileAction(dir: string, file: WantedFile, replace: ReadonlySet<string>)
   return { id, kind: "write", path, content, how: "replace" };
 }
 
+function setupActions(choices: Choices, after: string): Action[] {
+  const created = choices.project;
+  if (created === undefined) {
+    return [];
+  }
+  const actions: Action[] = [];
+  for (const command of STACKS[created.language].setup(created.value)) {
+    const id = `run:${command.cwd}:${command.argv.join(" ")}`;
+    actions.push({ ...command, id, kind: "run", dependsOn: [actions.at(-1)?.id ?? after] });
+  }
+  return actions;
+}
+
 export function plan(dir: string, choices: Choices): Action[] {
-  const files = profileFiles(
+  const checks = profileFiles(
     choices.gates.profile ?? "general",
     choices.languages,
     choices.gates.targets,
-  );
-  const actions = files.map(({ file, content }) =>
-    fileAction(dir, { path: file, content }, choices.replace),
-  );
+  ).map(({ file, content }) => ({ path: file, content }));
+  const project = choices.project;
+  const files =
+    project === undefined ? checks : STACKS[project.language].files(project.value, checks);
+  const gitInit: Action[] =
+    project !== undefined && lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) === undefined
+      ? [{ id: "git-init", kind: "git-init" }]
+      : [];
+  const actions = files.map((file) => ({
+    ...fileAction(dir, file, choices.replace),
+    dependsOn: gitInit.map((action) => action.id),
+  }));
   const gates = fileAction(
     dir,
-    { path: GATES_FILE, content: gatesConfigText(choices.gates) },
+    {
+      path: GATES_FILE,
+      content: gatesConfigText(choices.gates),
+    },
     choices.replace,
   );
-  return [...actions, { ...gates, dependsOn: actions.map((action) => action.id) }];
+  return [
+    ...gitInit,
+    ...actions,
+    { ...gates, dependsOn: actions.map((action) => action.id) },
+    ...setupActions(choices, gates.id),
+  ];
 }

@@ -1,9 +1,12 @@
 import type { GatesConfig } from "../engine/config.ts";
 import type { Language } from "../engine/registry.ts";
 
+import type { Project, StackLanguage } from "./stacks.ts";
+
 export interface Choices {
   readonly languages: readonly Language[];
   readonly gates: GatesConfig;
+  readonly project?: { readonly language: StackLanguage; readonly value: Project };
   readonly replace: ReadonlySet<string>;
 }
 

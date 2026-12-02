@@ -15,7 +15,7 @@
       removed by name" and "List shows the checker registry".
 - [x] 1.4 `install` and `uninstall` from `src/engine/git-hooks.ts`. Proof: the scenarios of
       "Install and uninstall handle the git hooks"; the PATH note scenario.
-- [ ] 1.5 `create <ts|go>` from `stacks.ts`, `project.ts`, `stack-go.ts`, with the stack TUI; seed
+- [x] 1.5 `create <ts|go>` from `stacks.ts`, `project.ts`, `stack-go.ts`, with the stack TUI; seed
       and marker code removed; the module rule refuses a trailing `/`. Proof: the scenarios of
       "Create makes a new project in one language", "Create makes a Go project of its kinds and
       offers", "Create asks the module path and the minimum Go version", the module path and
