@@ -52,6 +52,10 @@ every language) included. It keeps differing configs and prints the `--replace <
 each. `languages add` writes the added language's configs.
 `languages remove` leaves those configs on disk.
 
+A repository set up before `docs` and `multi` were languages must run `qsm-stack languages add docs`
+and `qsm-stack languages add multi` to keep their checks; until then `check` only warns that the
+language is off.
+
 ## Create a project
 
 Run `create` in an existing empty directory or one holding only `.git`. In a terminal it asks
