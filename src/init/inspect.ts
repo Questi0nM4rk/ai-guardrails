@@ -6,13 +6,8 @@ import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Glob } from "bun";
 import { QsmError } from "../../lib/qsm-error.ts";
-import {
-  type GatesConfig,
-  gitPaths,
-  isStackRepo,
-  languagesIn,
-  readGatesConfig,
-} from "../engine/config.ts";
+import { type GatesConfig, isStackRepo, languagesIn, readGatesConfig } from "../engine/config.ts";
+import { gitPaths } from "../engine/gitref.ts";
 import { GUARD_NAME } from "./harness.ts";
 import type { RepoFacts } from "./types.ts";
 
@@ -23,8 +18,8 @@ const NOT_SOURCE = /(^|\/)(node_modules|dist|\.git)\//;
  * outside the dependency and build directories. */
 function ownFiles(dir: string, git: boolean): string[] {
   if (git) {
-    const tracked = gitPaths(dir, ["ls-files", "-z"]) ?? [];
-    const untracked = gitPaths(dir, ["ls-files", "--others", "--exclude-standard", "-z"]) ?? [];
+    const tracked = gitPaths(dir, ["ls-files", "-z"]);
+    const untracked = gitPaths(dir, ["ls-files", "--others", "--exclude-standard", "-z"]);
     return [...tracked, ...untracked];
   }
   return [...new Glob("**/*").scanSync({ cwd: dir, dot: true, onlyFiles: true })]

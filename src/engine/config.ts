@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { isErrno } from "./errors.ts";
-import { git } from "./gitref.ts";
+import { gitPaths, type TreeSide } from "./gitref.ts";
 import { arrayOf, recordOf } from "./json.ts";
 import { isTestFile } from "./test-files.ts";
 import {
@@ -116,37 +116,20 @@ export function matchingFiles(
   });
 }
 
-/** A NUL-separated git listing as paths, or null when git could not answer. `env` is for a scratch
- * tree (see `scratchEnv`). */
-export function gitPaths(
-  root: string,
-  args: readonly string[],
-  options: { input?: string; env?: NodeJS.ProcessEnv } = {},
-): string[] | null {
-  const result = git(root, args, options);
-  if (result.status !== 0) {
-    return null;
-  }
-  return result.stdout.split("\0").filter((path) => path.length > 0);
-}
-
-/** The paths among `paths` whose git attribute `attr` has one of `values`. */
+/** The paths whose attribute in the judged tree has one of `values`. */
 export function pathsWithAttr(
   root: string,
+  side: TreeSide,
   attr: string,
   values: readonly string[],
   paths: readonly string[],
-  env?: NodeJS.ProcessEnv,
 ): Set<string> {
   const found = new Set<string>();
   if (paths.length === 0) {
     return found;
   }
-  const fields =
-    gitPaths(root, ["check-attr", "-z", "--stdin", attr], {
-      input: paths.join("\0"),
-      ...(env === undefined ? {} : { env }),
-    }) ?? [];
+  const source = side.kind === "index" ? "--cached" : `--source=${side.sha}`;
+  const fields = gitPaths(root, ["check-attr", source, "-z", "--stdin", attr], paths.join("\0"));
   for (let at = 0; at + 2 < fields.length; at += 3) {
     const [path, , value] = fields.slice(at, at + 3);
     if (path !== undefined && value !== undefined && values.includes(value)) {
@@ -154,25 +137,6 @@ export function pathsWithAttr(
     }
   }
   return found;
-}
-
-/** The paths among `paths` that `.gitattributes` marks generated: the one definition of
- * "generated" here, the `linguist-generated` or `export-ignore` attribute the repository already
- * carries. */
-export function generatedPaths(
-  root: string,
-  paths: readonly string[],
-  env?: NodeJS.ProcessEnv,
-): Set<string> {
-  return new Set([
-    ...pathsWithAttr(root, "linguist-generated", ["set", "true"], paths, env),
-    ...pathsWithAttr(root, "export-ignore", ["set"], paths, env),
-  ]);
-}
-
-/** Every tracked path, or null when git could not answer. */
-export function trackedFiles(root: string): string[] | null {
-  return gitPaths(root, ["ls-files", "-z"]);
 }
 
 /** Languages that never toggle (`alwaysOn` in LANGUAGE_TABLE): docs, multi. */

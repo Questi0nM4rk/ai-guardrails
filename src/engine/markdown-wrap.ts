@@ -68,7 +68,7 @@ export async function rewrapMarkdown(
       "MD013",
       "--config",
       "MD013.reflow = true",
-      ...files,
+      ...files.map((file) => `./${file}`),
     ],
     timeoutMs,
   );

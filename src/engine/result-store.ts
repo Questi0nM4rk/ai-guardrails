@@ -25,7 +25,7 @@ export type Score =
 
 /** The stored form of a score, raised whenever what a stored score means changes (its form, or
  * the inputs a side is scored with), so an entry an older qsm-stack wrote is scored again. */
-const SHAPE = 3;
+const SHAPE = 4;
 
 /** How much of one side came from the store and how much was scored. */
 export interface SideUse {
@@ -148,14 +148,19 @@ export function configHash(
   argv: readonly string[],
   resolvesInstalled = false,
 ): string {
-  const globs = patterns.map((pattern) => new Glob(pattern));
-  const read = treeFiles.filter((path) => globs.some((glob) => glob.match(path)));
+  const read = configPaths(treeFiles, patterns);
   const parts = [
     JSON.stringify(argv),
     contentHash(root, read),
     linkedInputs(root, treeFiles, read),
   ];
   return hashOf(resolvesInstalled ? [...parts, installedState(root, treeFiles)] : parts);
+}
+
+/** Paths matching the config globs declared in the checker registry. */
+export function configPaths(paths: readonly string[], patterns: readonly string[]): string[] {
+  const globs = patterns.map((pattern) => new Glob(pattern));
+  return paths.filter((path) => globs.some((glob) => glob.match(path)));
 }
 
 function isFinding(value: unknown): value is Finding {
