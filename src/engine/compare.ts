@@ -14,15 +14,12 @@ import { git, gitPaths, type Sha, scratchEnv, type TreeSide } from "./gitref.ts"
 import { hasScaffoldedConfig } from "./profiles.ts";
 import { type Spawned, spawnAsync, timedOut } from "./process.ts";
 import { recordRun, type Timing } from "./timings.ts";
+import { JOBS, type LocalRules, type Point, type ReadFile } from "./checker.ts";
 import {
   asRunAt,
   type CheckSpec,
-  JOBS,
   type Language,
-  type LocalRules,
-  type ReadFile,
   type ComparedPoint,
-  type Point,
   POINTS,
   REGISTRY,
   selectedAt,

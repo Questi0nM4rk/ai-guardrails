@@ -1,7 +1,8 @@
 // Scaffolded per-tool configs.
 
 import { PROFILE_DATA } from "./profiles-data.ts";
-import { isConfigless, LANGUAGES, type Language, type ReadFile } from "./registry.ts";
+import type { ReadFile } from "./checker.ts";
+import { isConfigless, LANGUAGES, type Language } from "./registry.ts";
 
 export function listProfiles(): string[] {
   return Object.keys(PROFILE_DATA).toSorted();

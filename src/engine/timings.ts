@@ -10,7 +10,8 @@ import { messageOf } from "../../lib/outcome.ts";
 import { cacheDir } from "./cache-dir.ts";
 import { isErrno } from "./errors.ts";
 import { num, recordOf, str } from "./json.ts";
-import { type Point, POINT_NAMES, POINTS } from "./registry.ts";
+import { type Point, POINT_NAMES } from "./checker.ts";
+import { POINTS } from "./registry.ts";
 
 /** Runs kept per checker and point: enough for a median, and the file stays bounded. */
 const KEPT_RUNS = 10;

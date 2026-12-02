@@ -572,7 +572,7 @@ describe("the registry's file sets", () => {
 
   test("a checker whose answer comes over the network is never stored; semgrep's packs are fetched and keyed", () => {
     const notStored = REGISTRY.filter((spec) => spec.notStored !== undefined).map((s) => s.name);
-    expect(notStored).toEqual(["govulncheck", "dotnet-vulnerable"]);
+    expect(notStored).toEqual(["dotnet-vulnerable", "govulncheck"]);
     const semgrep = REGISTRY.filter((spec) => spec.binary === "semgrep");
     expect(semgrep.every((spec) => (spec.packs ?? []).length > 0)).toBe(true);
   });

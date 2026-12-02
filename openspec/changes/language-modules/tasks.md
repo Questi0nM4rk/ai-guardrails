@@ -4,7 +4,7 @@
 
 - [x] 1.1 Record the baseline: `list --json`, the embedded profile keys, `bun test` and `prove`
       output into the scratchpad. Proof: the files exist.
-- [ ] 1.2 `src/languages/index.ts`, `LanguageModule`, and the move of each language's table row,
+- [x] 1.2 `src/languages/index.ts`, `LanguageModule`, and the move of each language's table row,
       checkers, parsers and fixers into its directory; `registry.ts`, `findings.ts` and
       `fixers.ts` keep only the engine and the shared helpers. Proof: `list --json` equals the
       baseline; `bun test` green.

@@ -8,16 +8,15 @@ import { isErrno } from "./errors.ts";
 import { gitPaths, type TreeSide } from "./gitref.ts";
 import { arrayOf, jsonFileText, recordOf } from "./json.ts";
 import { isTestFile } from "./test-files.ts";
+import { hasNoExtension } from "./checker.ts";
 import {
   type GateName,
   type HookPoint,
-  hasNoExtension,
   isLanguage,
   KNOWN_GATES,
-  LANGUAGE_TABLE,
+  LANGUAGE_MODULES,
   LANGUAGES,
   type Language,
-  type LanguageInfo,
   REGISTRY,
 } from "./registry.ts";
 
@@ -151,10 +150,9 @@ export function languageEnabled(language: Language, enabled: readonly Language[]
  * in. */
 export function languagesIn(root: string, files: readonly string[]): Language[] {
   const sources = files.filter((file) => !isTestFile(file));
-  return LANGUAGES.filter((language) => {
-    const info: LanguageInfo = LANGUAGE_TABLE[language];
-    return matchingFiles(root, sources, info.detects ?? [], info.detectsNames).length > 0;
-  });
+  return LANGUAGE_MODULES.filter(
+    (module) => matchingFiles(root, sources, module.detects ?? [], module.detectsNames).length > 0,
+  ).map((module) => module.name);
 }
 
 export interface GatesConfig {
