@@ -1,7 +1,7 @@
 // init, step three: the plan carried out, one result per action. The only step that writes.
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, statSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { writeAtomic } from "../../lib/fs.ts";
 import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
@@ -24,10 +24,6 @@ function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail
       mkdirSync(dirname(path), { recursive: true });
       const mode = statSync(path, { throwIfNoEntry: false })?.mode;
       writeAtomic(path, action.content, mode);
-      // git ignores a hook that is not executable, and then the gate never runs
-      if (action.executable === true) {
-        chmodSync(path, 0o755);
-      }
       return { status: WROTE[action.how] };
     }
     case "keep":

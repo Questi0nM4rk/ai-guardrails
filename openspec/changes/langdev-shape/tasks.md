@@ -13,7 +13,7 @@
       the person replaces it" and "Contract 4, two doors over one step" as tests through the CLI.
 - [x] 1.3 `languages list|add|remove` and `list`. Proof: the scenarios of "Languages are added and
       removed by name" and "List shows the checker registry".
-- [ ] 1.4 `install` and `uninstall` from `src/engine/git-hooks.ts`. Proof: the scenarios of
+- [x] 1.4 `install` and `uninstall` from `src/engine/git-hooks.ts`. Proof: the scenarios of
       "Install and uninstall handle the git hooks"; the PATH note scenario.
 - [ ] 1.5 `create <ts|go>` from `stacks.ts`, `project.ts`, `stack-go.ts`, with the stack TUI; seed
       and marker code removed; the module rule refuses a trailing `/`. Proof: the scenarios of

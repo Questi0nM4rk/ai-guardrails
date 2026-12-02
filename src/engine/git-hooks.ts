@@ -1,150 +1,129 @@
-// Git hooks as files of the project: init writes .githooks/<point>, the project commits them with
-// its code, and one git setting per clone, core.hooksPath, points git at them. A hook left in
-// git's own hooks directory would stop running once git looks elsewhere, so pointing git at
-// .githooks refuses while one is there, and names it.
-
-import { accessSync, constants, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { git } from "./gitref.ts";
+// Project-owned hooks and the local Git setting that makes Git run them.
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { writeAtomic } from "../../lib/fs.ts";
+import { QsmError } from "../../lib/qsm-error.ts";
+import { regularFile } from "../init/files.ts";
+import { git, requireGitSuccess } from "./gitref.ts";
 import { HOOK_POINTS, type HookPoint } from "./registry.ts";
 
-/** Whether this user may do `mode` to `path`, as git asks before it runs a hook. */
-function can(path: string, mode: number): boolean {
-  // accessSync answers no by throwing; any refusal is a no
+const HOOKS_DIR = ".githooks";
+const OLD_MARKER = "installed by qsm-stack";
+
+function hookBody(point: HookPoint): string {
+  const remote = point === "pre-push" ? ' "${1:-}"' : "";
+  return [
+    "#!/usr/bin/env bash",
+    `# The ${point} gate installed by qsm-stack. The project owns this file and may change it.`,
+    `# git runs it once per clone after: git config core.hooksPath ${HOOKS_DIR}`,
+    "set -euo pipefail",
+    "",
+    `qsm-stack hook ${point}${remote} || exit 1`,
+    "",
+  ].join("\n");
+}
+
+const HOOK_FILES = HOOK_POINTS.map((point) => ({
+  path: `${HOOKS_DIR}/${point}`,
+  content: hookBody(point),
+}));
+
+function hooksPath(root: string, local = false): string | undefined {
+  const args = ["config", ...(local ? ["--local"] : []), "--get", "core.hooksPath"];
+  const result = git(root, args);
+  return result.status === 1 ? undefined : requireGitSuccess(args, result).trimEnd();
+}
+
+function oldHook(dir: string, name: string): boolean {
+  if (!HOOK_POINTS.some((point) => point === name)) {
+    return false;
+  }
   try {
-    accessSync(path, mode);
-    return true;
+    return readFileSync(join(dir, name), "utf8").includes(OLD_MARKER);
   } catch {
     return false;
   }
 }
 
-/** The directory of the project's hooks, relative to the root of each checkout. */
-export const HOOKS_DIR = ".githooks";
-
-/** The line an earlier qsm-stack wrote into the hooks it put in git's own hooks directory. */
-const OLD_MARKER = "installed by qsm-stack";
-
-/** The call a hook makes. git hands pre-push the remote's name as its first argument, and the
- * gate needs it to know which remote's refs are not news, so the hook passes it on. */
-function callLine(point: HookPoint): string {
-  return `qsm-stack hook ${point}${point === "pre-push" ? ' "${1:-}"' : ""} || exit 1`;
-}
-
-function hookBody(point: HookPoint): string {
-  return [
-    "#!/usr/bin/env bash",
-    `# The ${point} gate qsm-stack init wrote. The project owns this file and may change it.`,
-    `# git runs it once per clone after: git config core.hooksPath ${HOOKS_DIR}`,
-    "set -euo pipefail",
-    "",
-    callLine(point),
-    "",
-  ].join("\n");
-}
-
-/** The hook files init writes into the project. */
-export function hookFiles(): { path: string; content: string }[] {
-  return HOOK_POINTS.map((point) => ({ path: `${HOOKS_DIR}/${point}`, content: hookBody(point) }));
-}
-
-/** git's own hooks directory, whatever core.hooksPath says: the common one of every worktree. */
-function ownHooksDir(repoRoot: string): string | null {
-  const result = git(repoRoot, ["rev-parse", "--git-common-dir"]);
-  if (result.status !== 0) {
-    return null;
-  }
-  const common = result.stdout.trim();
-  return join(isAbsolute(common) ? common : join(repoRoot, common), "hooks");
-}
-
-/** The hooks in git's own hooks directory, by name, git's samples left out. */
-function ownHooks(repoRoot: string): { name: string; path: string; ours: boolean }[] {
-  const dir = ownHooksDir(repoRoot);
-  if (dir === null || !existsSync(dir)) {
+function foreignHooks(root: string): string[] {
+  const args = ["rev-parse", "--git-common-dir"];
+  const common = requireGitSuccess(args, git(root, args)).trimEnd();
+  const dir = resolve(root, common, "hooks");
+  if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) {
     return [];
   }
-  // a symlink is a hook too: git runs its target
   return readdirSync(dir, { withFileTypes: true })
-    .filter(
-      (entry) => (entry.isFile() || entry.isSymbolicLink()) && !entry.name.endsWith(".sample"),
-    )
-    .map((entry) => {
-      const path = join(dir, entry.name);
-      // a hook this user cannot read is none qsm-stack wrote
-      const ours =
-        entry.isFile() &&
-        can(path, constants.R_OK) &&
-        readFileSync(path, "utf8").includes(OLD_MARKER);
-      return { name: entry.name, path, ours };
+    .filter((entry) => !entry.name.endsWith(".sample"))
+    .filter((entry) => !entry.isFile() || !oldHook(dir, entry.name))
+    .map((entry) => `${common}/hooks/${entry.name}`);
+}
+
+export function installHooks(root: string): string[] {
+  const hooks = HOOK_FILES.map(({ path, content }) => ({
+    path,
+    content,
+    existing: regularFile(root, path),
+  }));
+  const current = hooksPath(root);
+  const local = hooksPath(root, true);
+  const custom = [...new Set([current, local])]
+    .filter((path) => path !== undefined && path !== HOOKS_DIR)
+    .map((path) => `core.hooksPath points to ${path}`);
+  const conflicts = [
+    ...custom,
+    ...foreignHooks(root),
+    ...hooks
+      .filter(({ existing, content }) => existing !== undefined && existing !== content)
+      .map(({ path }) => path),
+  ];
+  if (conflicts.length > 0) {
+    throw new QsmError("failed", `install would displace existing hooks: ${conflicts.join(", ")}`, {
+      next: "move the hooks you want to keep and clear any conflicting core.hooksPath before retrying",
     });
-}
-
-/** The hooks in git's own hooks directory that qsm-stack did not write: each would stop running
- * once core.hooksPath points at .githooks. */
-export function foreignHooks(repoRoot: string): string[] {
-  return ownHooks(repoRoot)
-    .filter((hook) => !hook.ours)
-    .map((hook) => hook.path);
-}
-
-export interface PointResult {
-  status: "done" | "unchanged" | "failed";
-  detail?: string;
-}
-
-/**
- * Points git at the project's hooks: removes the hooks an earlier qsm-stack wrote into git's own
- * hooks directory, naming each, and sets core.hooksPath. Refuses, naming each, while another hook
- * there would stop running or core.hooksPath already points elsewhere.
- */
-export function pointGitAtHooks(repoRoot: string): PointResult {
-  const set = git(repoRoot, ["config", "--get", "core.hooksPath"]);
-  const current = set.status === 0 ? set.stdout.trim() : null;
-  if (current !== null && current !== HOOKS_DIR) {
-    return {
-      status: "failed",
-      detail:
-        `core.hooksPath is ${current}, and git runs the hooks there: move them into ${HOOKS_DIR}, ` +
-        "run git config --unset core.hooksPath, then run init again",
-    };
   }
-  // git ignores a hook that is not executable, and then the gate never runs
-  const idle = hookFiles()
-    .map((file) => file.path)
-    .filter((path) => !can(join(repoRoot, path), constants.X_OK));
-  if (idle.length > 0) {
-    return {
-      status: "failed",
-      detail: `${idle.join(", ")} is not executable, so git would not run it: chmod +x it, then run init again`,
-    };
-  }
-  const foreign = current === null ? foreignHooks(repoRoot) : [];
-  if (foreign.length > 0) {
-    return {
-      status: "failed",
-      detail:
-        `${foreign.join(", ")} would stop running once git reads ${HOOKS_DIR}: move each into ` +
-        `${HOOKS_DIR} or delete it, then run init again`,
-    };
-  }
-  // git points at the project's hooks first, so a failed write leaves the old ones running
-  if (current === null) {
-    const pointed = git(repoRoot, ["config", "core.hooksPath", HOOKS_DIR]);
-    if (pointed.status !== 0) {
-      return { status: "failed", detail: pointed.stderr.trim() };
+
+  mkdirSync(join(root, HOOKS_DIR), { recursive: true });
+  const lines = hooks.map(({ path, content, existing }) => {
+    const file = join(root, path);
+    if (existing === undefined) {
+      writeAtomic(file, content, 0o755);
     }
+    const mode = lstatSync(file).mode;
+    if ((mode & 0o100) === 0) {
+      chmodSync(file, mode | 0o111);
+      return `made executable ${path}`;
+    }
+    return `${existing === undefined ? "created" : "unchanged"} ${path}`;
+  });
+  if (local !== HOOKS_DIR) {
+    const args = ["config", "--local", "core.hooksPath", HOOKS_DIR];
+    requireGitSuccess(args, git(root, args));
   }
-  // removed on every run, so a run cut short before this is finished by the next
-  const old = ownHooks(repoRoot).filter((hook) => hook.ours);
-  for (const hook of old) {
-    rmSync(hook.path);
+  return [...lines, `core.hooksPath = ${HOOKS_DIR}`];
+}
+
+export function uninstallHooks(root: string): string[] {
+  const local = hooksPath(root, true);
+  const dir = lstatSync(join(root, HOOKS_DIR), { throwIfNoEntry: false });
+  // Unpoint Git before deleting anything. If the setting fails to change its hooks stay intact.
+  if (local === HOOKS_DIR) {
+    const args = ["config", "--local", "--unset", "core.hooksPath", "^\\.githooks$"];
+    requireGitSuccess(args, git(root, args));
   }
-  if (old.length === 0) {
-    return { status: current === null ? "done" : "unchanged" };
+  if (dir !== undefined && !dir.isDirectory()) {
+    return [`kept ${HOOKS_DIR}: expected a directory`];
   }
-  return {
-    status: "done",
-    detail: `removed the hooks an earlier qsm-stack wrote: ${old.map((hook) => hook.path).join(", ")}`,
-  };
+
+  return HOOK_FILES.flatMap(({ path, content }) => {
+    const file = join(root, path);
+    const entry = lstatSync(file, { throwIfNoEntry: false });
+    if (entry === undefined) {
+      return [];
+    }
+    if (!entry.isFile() || !readFileSync(file).equals(Buffer.from(content))) {
+      return [`kept ${path}: differs from the installed hook`];
+    }
+    rmSync(file);
+    return [`removed ${path}`];
+  });
 }

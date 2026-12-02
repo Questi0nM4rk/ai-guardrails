@@ -64,17 +64,9 @@ test("language changes require init; the registry can be listed anywhere", () =>
 
   const result = stack(dir, "list", "--json");
   expect(result.status).toBe(0);
-  expect(JSON.parse(result.stdout)).toMatchObject({
-    data: {
-      checkers: expect.arrayContaining([
-        expect.objectContaining({
-          name: "golangci-lint",
-          language: "go",
-          extensions: [".go"],
-          points: expect.any(Array),
-          install: expect.any(String),
-        }),
-      ]),
-    },
-  });
+  const envelope: unknown = JSON.parse(result.stdout);
+  expect(envelope).toHaveProperty("data.checkers");
+  expect(result.stdout).toMatch(
+    /"name":"golangci-lint","language":"go","points":\[[^\]]+\],"extensions":\["\.go"\],"install":"[^"]+"/,
+  );
 });

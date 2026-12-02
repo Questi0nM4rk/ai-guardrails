@@ -418,7 +418,7 @@ function pushInputs(
 /** The failure for a pre-push call that carries no remote name. */
 function noRemote(gate: string): GateOutcome {
   return fail(gate, "the pre-push hook did not say which remote it pushes to", [
-    "The installed hook is out of date: run qsm-stack init apply again, then push again.",
+    "Check that .githooks/pre-push passes Git’s remote name to qsm-stack hook pre-push.",
   ]);
 }
 

@@ -36,6 +36,7 @@ import { HOOK_POINTS, type HookPoint, REGISTRY } from "./engine/registry.ts";
 import { suppressionReport } from "./engine/suppressions.ts";
 import { slowCheckers } from "./engine/timings.ts";
 import { inOwnTemp, sweepScratch } from "./engine/tree.ts";
+import { hookHandlers } from "./init/hooks.ts";
 import { languageHandlers } from "./init/languages.ts";
 import { initHandlers } from "./init/verbs.ts";
 import { sessionHandlers } from "./session.ts";
@@ -222,6 +223,7 @@ const suppressions: Handler = (call) => ok(undefined, suppressionReport(stringLi
 const handlers = {
   ...initHandlers,
   ...languageHandlers,
+  ...hookHandlers,
   ...sessionHandlers,
   check,
   doctor,

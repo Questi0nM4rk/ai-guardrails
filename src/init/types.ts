@@ -22,8 +22,6 @@ export type Action =
       readonly content: string;
       /** `create` writes a file that is absent, `replace` one that differs */
       readonly how: "create" | "replace";
-      /** a hook git runs: written with its executable bit */
-      readonly executable?: true;
     })
   | (ActionBase & { readonly kind: "keep"; readonly path: string; readonly same: boolean })
   /** one setup command: words run without a shell, in `cwd` relative to the project */
