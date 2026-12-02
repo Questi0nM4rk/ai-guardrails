@@ -2,8 +2,8 @@
 // only what the test puts there, and installers that are doubles writing what they were asked.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../lib/fixtures/sandbox.ts";
 import { recordOf, recordsOf } from "./engine/json.ts";
 
@@ -17,6 +17,7 @@ function repository(languages: readonly string[]) {
   const bin = join(root, "bin");
   mkdirSync(repo);
   mkdirSync(bin);
+  mkdirSync(join(root, "home"));
   for (const tool of ["git", "sh", "chmod"]) {
     symlinkSync(Bun.which(tool) ?? tool, join(bin, tool));
   }
@@ -24,14 +25,19 @@ function repository(languages: readonly string[]) {
   writeIn(
     repo,
     ".qsm-stack/gates.json",
-    JSON.stringify({ hooks: { "pre-commit": [], "pre-push": [] }, languages, profile: "general" }),
+    JSON.stringify({
+      hooks: { "pre-commit": [], "pre-push": [] },
+      languages,
+      profile: "general",
+    }),
   );
   return { repo, bin, log: join(root, "installers.log") };
 }
 
-/** An installer double: it logs its arguments, and `uv tool install <pkg>` puts `<pkg>` on PATH. */
+/** An installer double: it logs its arguments and, apart, the directory it ran in, and `uv tool
+ * install <pkg>` puts `<pkg>` on PATH. */
 function double(bin: string, name: string, log: string, body: string): void {
-  writeIn(bin, name, `#!/bin/sh\necho "${name} $*" >> "${log}"\n${body}\n`);
+  writeIn(bin, name, `#!/bin/sh\necho "${name} $*" >> "${log}"\npwd >> "${log}.cwd"\n${body}\n`);
   chmodSync(join(bin, name), 0o755);
 }
 
@@ -48,13 +54,18 @@ function doctor(repo: string, bin: string, ...args: string[]) {
   return spawnSync(process.execPath, [cli, "doctor", ...args, "--json"], {
     cwd: repo,
     encoding: "utf8",
-    env: { ...process.env, PATH: bin },
+    env: { ...process.env, PATH: bin, HOME: join(dirname(repo), "home") },
     stdio: ["ignore", "pipe", "pipe"],
   });
 }
 
 function logged(log: string): string[] {
   return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+}
+
+/** The directory each step ran in, one line per step. */
+function cwds(log: string): string[] {
+  return logged(`${log}.cwd`);
 }
 
 test("doctor --install --yes runs uv for a missing ruff, and the table after shows it present", () => {
@@ -64,6 +75,10 @@ test("doctor --install --yes runs uv for a missing ruff, and the table after sho
   const result = doctor(setup.repo, setup.bin, "--install", "--yes");
 
   expect(logged(setup.log)).toContain("uv tool install ruff");
+  // a step runs in the home directory: a file of the project cannot steer a global install
+  expect(cwds(setup.log)).toEqual(
+    logged(setup.log).map(() => realpathSync(join(dirname(setup.repo), "home"))),
+  );
   expect(result.status).toBe(0);
   const envelope: unknown = JSON.parse(result.stdout);
   const checks = recordsOf(recordOf(recordOf(envelope)?.data)?.checks);

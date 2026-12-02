@@ -2,6 +2,7 @@
 
 // qsm-stack: the checks of one repository against its reference tree, behind one binary.
 
+import { homedir } from "node:os";
 import {
   type Call,
   flagArg,
@@ -169,12 +170,13 @@ function needed(root: string, config: GatesConfig): { row: DoctorRow; install: I
 /** One install step may download and build: past ten minutes it is taken for stuck. */
 const INSTALL_TIMEOUT_MS = 600_000;
 
-/** Runs `steps` in order with the owner mark; a failed one ends the run with its stderr, and none
- * after it runs. */
-async function runSteps(root: string, steps: readonly string[]): Promise<void> {
+/** Runs `steps` in order, in the home directory, with the owner mark: a step installs globally, so
+ * no file of the project (`.npmrc`, `bunfig.toml`, `NuGet.Config`...) may steer it. A failed one
+ * ends the run with its stderr, and none after it runs. */
+async function runSteps(steps: readonly string[]): Promise<void> {
   for (const step of steps) {
     err(`$ ${step}`);
-    const result = await spawnAsync(root, "sh", ["-c", step], INSTALL_TIMEOUT_MS);
+    const result = await spawnAsync(homedir(), "sh", ["-c", step], INSTALL_TIMEOUT_MS);
     if (result.error !== undefined || result.status !== 0) {
       const why =
         result.stderr.trim() ||
@@ -223,7 +225,7 @@ async function installMissing(call: Call, root: string, config: GatesConfig): Pr
       next: "run qsm-stack doctor --install again and answer yes",
     });
   }
-  await runSteps(root, steps);
+  await runSteps(steps);
 }
 
 const doctor: Handler = async (call) => {

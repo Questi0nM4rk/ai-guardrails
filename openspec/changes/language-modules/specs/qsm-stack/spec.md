@@ -29,7 +29,8 @@ a checker in `off` turns its fixer off too.
 `doctor --install` SHALL run the install command of each missing checker of the recorded
 languages, in order, after the person says yes in a terminal or passes `--yes`, and SHALL never
 run `sudo` or a system package manager: a checker the system installs is printed with its package
-name. A failed command SHALL end `failed` with its stderr, and no later command SHALL run.
+name. A failed command SHALL end `failed` with its stderr, and no later command SHALL run. Every
+command SHALL run in the user's home directory, so no file of the project steers a global install.
 
 #### Scenario: A missing checker is installed
 
@@ -37,6 +38,11 @@ name. A failed command SHALL end `failed` with its stderr, and no later command 
   with a `uv` on `PATH`
 - **THEN** `uv tool install ruff` SHALL run, and the doctor table printed after SHALL show `ruff`
   present
+
+#### Scenario: A step runs in the home directory
+
+- **WHEN** `doctor --install --yes` runs a step in a repository that holds a `.npmrc`
+- **THEN** the step's working directory SHALL be the user's home directory, not the repository
 
 #### Scenario: Without a yes nothing runs
 
