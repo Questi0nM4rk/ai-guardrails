@@ -192,14 +192,20 @@ where no repository is. The project SHALL build, and `check` SHALL pass on its f
 ### Requirement: Create changes the directory only when it succeeded
 
 `create` SHALL write the project and run its setup commands in `.qsm-stack-create/` inside the
-directory, move the result into the directory only when every write and command succeeded, and
-run `git init` last, on the moved result. On any failure it SHALL remove `.qsm-stack-create/`, so
-the directory is left as it was.
+directory, run `git init` there when the directory holds no repository, and move the result into
+the directory only when every write and command succeeded. On any failure, a failed move included,
+it SHALL put back what it moved and remove `.qsm-stack-create/`, so the directory is left as it was.
 
 #### Scenario: A created project holds no staging directory
 
 - **WHEN** `create ts` succeeds in an empty directory
 - **THEN** the directory SHALL hold the project and `.git`, and no `.qsm-stack-create`
+
+#### Scenario: A move that fails halfway leaves the directory as it was
+
+- **WHEN** the move of the staged entries into the directory fails on one entry after others moved
+- **THEN** the entries already moved SHALL be back in the staging directory, the directory SHALL
+  hold what it held before, and `create` SHALL fail with the entry's error
 
 ### Requirement: Create removes the stage an earlier create left
 

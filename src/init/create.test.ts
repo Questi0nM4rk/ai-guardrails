@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
+import { moveInto } from "./create.ts";
 
 const DIST = resolve(import.meta.dir, "../../dist");
 const STACK = join(DIST, "qsm-stack");
@@ -75,4 +76,22 @@ test("create refuses multiple languages, unknown stacks, and nonempty directorie
   expect(refused.status).toBe(2);
   expect(refused.stderr).toContain("README.md");
   expect(readdirSync(dir)).toEqual(["README.md"]);
+});
+
+test("a move into the directory that fails halfway puts back what it moved", () => {
+  const root = sandboxDir("qsm-create-move-");
+  const stage = join(root, "stage");
+  const dir = join(root, "target");
+  writeIn(stage, "a.txt", "first\n");
+  writeIn(stage, "z/new.txt", "second\n");
+  // z is a directory with content on both sides, so renaming the stage's z onto it fails
+  writeIn(dir, "z/mine.txt", "kept\n");
+
+  expect(() => {
+    moveInto(stage, dir);
+  }).toThrow("could not move the project into");
+
+  expect(readdirSync(dir)).toEqual(["z"]);
+  expect(readdirSync(join(dir, "z"))).toEqual(["mine.txt"]);
+  expect(readdirSync(stage).toSorted()).toEqual(["a.txt", "z"]);
 });

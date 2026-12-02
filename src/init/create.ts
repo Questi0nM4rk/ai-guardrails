@@ -193,25 +193,44 @@ const create: Handler = async (call) => {
   ]);
 };
 
+/** Moves every entry of `stage` into `dir`. When one rename fails, the entries already moved go
+ * back, so `dir` is as it was. */
+export function moveInto(stage: string, dir: string): void {
+  const moved: string[] = [];
+  try {
+    for (const entry of readdirSync(stage).toSorted()) {
+      renameSync(join(stage, entry), join(dir, entry));
+      moved.push(entry);
+    }
+  } catch (cause) {
+    for (const entry of moved.toReversed()) {
+      renameSync(join(dir, entry), join(stage, entry));
+    }
+    throw new QsmError(
+      "failed",
+      `could not move the project into ${dir}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause, next: `${dir} is as it was; fix what the error names and run create again` },
+    );
+  }
+}
+
 /** Writes the project and runs its setup in a staging directory, and moves the entries into `dir`
- * only when every action succeeded, so a failed create leaves `dir` as it was. `git init` runs
- * last, on the moved result, where no repository is yet. */
+ * only when every action succeeded, so a failed create leaves `dir` as it was. `git init` runs in
+ * the stage when `dir` has no repository, so `.git` moves with the project. */
 function build(dir: string, choices: Choices, notes: readonly string[]) {
   const stage = join(dir, STAGE);
   mkdirSync(stage);
   try {
+    const repository = lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) !== undefined;
     const staged = apply(stage, plan(stage, choices));
+    if (!staged.some((result) => result.status === "failed") && !repository) {
+      staged.push(...apply(stage, [{ id: "git-init", kind: "git-init" }]));
+    }
     if (staged.some((result) => result.status === "failed")) {
       return report(staged, [`nothing was written: ${dir} is as it was`]);
     }
-    for (const entry of readdirSync(stage)) {
-      renameSync(join(stage, entry), join(dir, entry));
-    }
-    const repository = lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) !== undefined;
-    return report(
-      [...staged, ...(repository ? [] : apply(dir, [{ id: "git-init", kind: "git-init" }]))],
-      notes,
-    );
+    moveInto(stage, dir);
+    return report(staged, notes);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
