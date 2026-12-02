@@ -25,7 +25,7 @@ export type Score =
 
 /** The stored form of a score, raised whenever what a stored score means changes (its form, or
  * the inputs a side is scored with), so an entry an older qsm-stack wrote is scored again. */
-const SHAPE = 4;
+const SHAPE = 5;
 
 /** How much of one side came from the store and how much was scored. */
 export interface SideUse {
@@ -167,9 +167,10 @@ function isFinding(value: unknown): value is Finding {
   if (!isRecord(value)) {
     return false;
   }
-  const { identity, locations } = value;
+  const { identity, message, locations } = value;
   return (
     typeof identity === "string" &&
+    (message === undefined || typeof message === "string") &&
     Array.isArray(locations) &&
     locations.every(
       (l: unknown) =>

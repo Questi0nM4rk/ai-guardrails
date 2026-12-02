@@ -164,7 +164,7 @@ function normalise(value: number | Tally, root: string): Tally {
       ? {}
       : {
           findings: value.findings.map((f): Finding => ({
-            identity: f.identity,
+            ...f,
             locations: f.locations.map((l) => ({ ...l, path: relativeTo(root, l.path) })),
           })),
         };
@@ -416,7 +416,7 @@ function describeFinding(finding: Finding): string {
   const where = finding.locations
     .map((l) => [l.path, l.line, l.column].filter((part) => part !== undefined).join(":"))
     .join(", ");
-  return `${where}: ${finding.identity}`;
+  return `${where}: ${finding.message ?? finding.identity}`;
 }
 
 function occurrences(findings: readonly Finding[], renames: Renames): Map<string, Finding[]> {
