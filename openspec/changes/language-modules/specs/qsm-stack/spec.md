@@ -28,10 +28,11 @@ a checker in `off` turns its fixer off too.
 ### Requirement: Doctor installs the missing checkers after a yes
 
 `doctor --install` SHALL run the install command of each missing checker of the recorded
-languages that is not in `off`, in order, after the person says yes in a terminal or passes `--yes`, and SHALL never
-run `sudo` or a system package manager: a checker the system installs is printed with its package
-name. A failed command SHALL end `failed` with its stderr, and no later command SHALL run. Every
-command SHALL run in the user's home directory, so no file of the project steers a global install.
+languages that is not in `off`, in order, after the person says yes in a terminal or passes
+`--yes`, and SHALL never run `sudo` or a system package manager: a checker the system installs is
+printed with its package name. A failed command SHALL end `failed` with its stderr, and no later
+command SHALL run. Every command SHALL run in the user's home directory, so no file of the project
+steers a global install.
 
 #### Scenario: A missing checker is installed
 

@@ -197,9 +197,10 @@ where no repository is. The project SHALL build, and `check` SHALL pass on its f
 
 ### Requirement: Create changes the directory only when it succeeded
 
-`create` SHALL write the project and run its setup commands in its stage inside the directory, run `git init` there when the directory holds no repository, and move the result into
-the directory only when every write and command succeeded. On any failure, a failed move included,
-it SHALL put back what it moved and remove the stage, so the directory is left as it was.
+`create` SHALL write the project and run its setup commands in its stage inside the directory, run
+`git init` there when the directory holds no repository, and move the result into the directory
+only when every write and command succeeded. On any failure, a failed move included, it SHALL put
+back what it moved and remove the stage, so the directory is left as it was.
 
 #### Scenario: A created project holds no staging directory
 
