@@ -27,7 +27,9 @@ hook-kit checkout.
 4. **`create`.** `create <ts|go> [dir]` refuses any entry but `.git`, then plans the stack's files,
    the checks of that language (the same `plan` step `init` uses) and the setup commands. Its flags:
    `--profile`, `--kinds`, `--offers`, and for Go `--module` and `--go-version`. The seed rule and
-   the setup marker go, because `create` never runs twice on one directory.
+   the setup marker go, because `create` never runs twice on one directory. It builds the project
+   in `.qsm-stack-create/` inside the target and moves it in only when every write and command
+   succeeded, then runs `git init`: a failed `create` leaves the target as it was.
 5. **Removed code.** `src/init/harness.ts`, `guard/`, the `build:guard` script, the hook-kit
    dependency in `package.json`, `questions.ts` as a question list (its stack questions become
    the `create` TUI), the `use`, `gates`, `harnesses` and `git-hooks` answers, and the Go kinds and

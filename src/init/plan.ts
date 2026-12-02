@@ -1,5 +1,3 @@
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
 import { GATES_FILE, gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import { regularFile, type WantedFile } from "./files.ts";
@@ -41,14 +39,7 @@ export function plan(dir: string, choices: Choices): Action[] {
   const project = choices.project;
   const files =
     project === undefined ? checks : STACKS[project.language].files(project.value, checks);
-  const gitInit: Action[] =
-    project !== undefined && lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) === undefined
-      ? [{ id: "git-init", kind: "git-init" }]
-      : [];
-  const actions = files.map((file) => ({
-    ...fileAction(dir, file, choices.replace),
-    dependsOn: gitInit.map((action) => action.id),
-  }));
+  const actions = files.map((file) => fileAction(dir, file, choices.replace));
   const gates = fileAction(
     dir,
     {
@@ -58,7 +49,6 @@ export function plan(dir: string, choices: Choices): Action[] {
     choices.replace,
   );
   return [
-    ...gitInit,
     ...actions,
     { ...gates, dependsOn: actions.map((action) => action.id) },
     ...setupActions(choices, gates.id),

@@ -7,6 +7,28 @@ import { addProfileRules, type WantedFile } from "./files.ts";
 import { GO_KIT } from "./kit-data.ts";
 import type { Command, Offer, Project, Stack } from "./stacks.ts";
 
+/** The oldest Go whose toolchain builds every file create writes: the bench offer's b.Loop and the
+ * `tool` lines of tools/go.mod need Go 1.24 (measured with go vet at go lines 1.21 to 1.26: 1.21 to
+ * 1.23 fail on testing.(*B).Loop); the library's test imports slices (1.21), the kit uses any
+ * (1.18). */
+const OLDEST_GO_MINOR = 24;
+
+/** A minimum Go version as go.mod names one, `1.N.P` without leading zeros, and no older than the
+ * created files build with. */
+function versionErrors(version: string): string[] {
+  const minor = /^1\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version)?.[1];
+  if (minor === undefined) {
+    return [
+      `--go-version: '${version}' is no Go version; use 1.N.P without leading zeros, such as 1.26.0`,
+    ];
+  }
+  return Number(minor) < OLDEST_GO_MINOR
+    ? [
+        `--go-version: the created files need Go 1.${OLDEST_GO_MINOR}.0 or later; '${version}' is older`,
+      ]
+    : [];
+}
+
 /** A major version element as Go reads one: `v2` and up, no leading zero. */
 const MAJOR = /^v(?:[2-9]|[1-9]\d+)$/;
 
@@ -733,9 +755,7 @@ export const GO_STACK: Stack = {
     const bin = binaryOf(project.module);
     return [
       ...modulePathErrors(project.module),
-      ...(/^1\.\d+(?:\.\d+)?$/.test(project.version)
-        ? []
-        : ["--go-version: provide a Go version such as 1.26.0"]),
+      ...versionErrors(project.version),
       ...(project.kinds.includes("library") && (GO_KEYWORDS.has(pkg) || pkg === "main")
         ? [
             `--module: its last word gives the package name '${pkg}', ${pkg === "main" ? "the package of a command" : "a Go keyword"}; choose another path`,

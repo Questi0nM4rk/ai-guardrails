@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 
@@ -22,6 +22,7 @@ test("a TypeScript CLI builds and checks on its first commit", () => {
   const created = run(dir, STACK, ["create", "ts", "--profile", "strict", "--frames"], "\r");
   expect(created.status).toBe(0);
   expect(created.stdout).toContain("A CLI  recommended");
+  expect(existsSync(join(dir, ".qsm-stack-create"))).toBe(false);
   expect(run(dir, process.execPath, ["install", "--no-env-file", "--prefer-offline"]).status).toBe(
     0,
   );

@@ -189,11 +189,49 @@ test("a proxy failure reports the failed go get and skips tidy", () => {
   );
 
   expect(result.exit).toBe(1);
-  expect(result.stderr).toContain("created   file:words_cmp_test.go");
   expect(result.stderr).toMatch(/failed\s+run:.*go get.*no such file/);
   expect(result.stderr).toMatch(/run:.*go mod tidy: not run/);
-  expect(existsSync(join(dir, "go.sum"))).toBe(false);
+  expect(result.stderr).toContain(`nothing was written: ${dir} is as it was`);
+  expect(readdirSync(dir)).toEqual([]);
 });
+
+test("a module path Go itself refuses leaves the directory as it was", () => {
+  const dir = sandboxDir("qsm-create-go-");
+  expect(sh(dir, ["git", "init", "-q"]).exit).toBe(0);
+  const before = readdirSync(join(dir, ".git")).toSorted();
+
+  const result = create(dir, "gopkg.in/demo.v0-unstable", "cli");
+
+  expect(result.exit).toBe(1);
+  expect(result.stderr).toMatch(/failed\s+run:.*go mod init/);
+  expect(readdirSync(dir)).toEqual([".git"]);
+  expect(readdirSync(join(dir, ".git")).toSorted()).toEqual(before);
+});
+
+test.each(["1.026.00", "1.26", "2.0.0", "1.23.9"])(
+  "a Go version %s go.mod cannot name or the created files cannot build with is usage",
+  (version) => {
+    const dir = sandboxDir("qsm-create-go-");
+
+    const result = stack(
+      dir,
+      "create",
+      "go",
+      "--profile",
+      "strict",
+      "--go-version",
+      version,
+      "--module",
+      "example.com/demo",
+      "--kinds",
+      "cli",
+    );
+
+    expect(result.exit).toBe(2);
+    expect(result.stderr).toContain("--go-version");
+    expect(readdirSync(dir)).toEqual([]);
+  },
+);
 
 test.each(["", "imports"])(
   "the imports offer %j decides whether a dependency is forbidden",

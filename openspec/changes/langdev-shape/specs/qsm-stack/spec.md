@@ -144,9 +144,9 @@ extensions and install line, and with `--json` the same rows in `data.checkers`.
 ### Requirement: Create makes a new project in one language
 
 `qsm-stack create <ts|go> [dir]` SHALL make a new project of one language in a directory that is
-empty or holds only `.git`, and refuse any other entry as `usage` before writing. It SHALL run `git
-init` where no repository is, write the project, set up its checks as `init` does, and run the
-stack's setup commands. The project SHALL build, and `check` SHALL pass on its first commit.
+empty or holds only `.git`, and refuse any other entry as `usage` before writing. It SHALL write
+the project, set up its checks as `init` does, run the stack's setup commands, and run `git init`
+where no repository is. The project SHALL build, and `check` SHALL pass on its first commit.
 
 #### Scenario: A new TypeScript CLI project passes
 
@@ -163,6 +163,18 @@ stack's setup commands. The project SHALL build, and `check` SHALL pass on its f
 
 - **WHEN** `create` is given `ts,go` or a language that is no stack
 - **THEN** it SHALL exit 2 and say that a project is created in one of `go`, `ts`
+
+### Requirement: Create changes the directory only when it succeeded
+
+`create` SHALL write the project and run its setup commands in `.qsm-stack-create/` inside the
+directory, move the result into the directory only when every write and command succeeded, and
+run `git init` last, on the moved result. On any failure it SHALL remove `.qsm-stack-create/`, so
+the directory is left as it was.
+
+#### Scenario: A created project holds no staging directory
+
+- **WHEN** `create ts` succeeds in an empty directory
+- **THEN** the directory SHALL hold the project and `.git`, and no `.qsm-stack-create`
 
 ### Requirement: Setup names a qsm-stack it cannot find on PATH
 
@@ -265,13 +277,19 @@ module root.
 `create go` SHALL take the module path (`--module`, asked in a terminal with the directory's name
 recommended) and the minimum Go version (`--go-version`, asked with the language version of the go
 on `PATH` recommended), and `go.mod` SHALL name that version, never the patch of the local
-toolchain.
+toolchain. A version that is not `1.N.P` without leading zeros, or older than `1.24.0`, the oldest
+Go the created files build with, SHALL be `usage` naming `--go-version` before anything is written.
 
 #### Scenario: The local patch is not the minimum
 
 - **WHEN** the go on `PATH` is go1.27.4 and `create go` asks its questions
 - **THEN** the version question SHALL recommend `1.27.0`, and `--go-version 1.26.0` SHALL make
   `go.mod` say `go 1.26.0`
+
+#### Scenario: A version Go cannot name or the files cannot build with is usage
+
+- **WHEN** `create go` runs with `--go-version 1.026.00` or `--go-version 1.23.9`
+- **THEN** it SHALL exit 2, name `--go-version`, and write nothing
 
 ## MODIFIED Requirements
 
@@ -357,13 +375,21 @@ offer that names it (`imports`, `pure`), because a project carries no rule it di
 
 ### Requirement: A failed setup command stops the setup
 
-A setup command of `create` that fails SHALL be reported `failed` with its stderr, the run SHALL
-end `failed` naming what was written, and no later command SHALL run.
+A setup command of `create` that fails SHALL be reported `failed` with its stderr, no later
+command SHALL run, and the run SHALL end `failed` with the directory left as it was: the staged
+project is removed and nothing is moved into the directory.
 
 #### Scenario: No network for go get
 
 - **WHEN** `go get` cannot reach the module proxy during `create go`
-- **THEN** its action SHALL be `failed` with the stderr of `go get`, and `go mod tidy` SHALL not run
+- **THEN** its action SHALL be `failed` with the stderr of `go get`, `go mod tidy` SHALL not run,
+  and the directory SHALL be left as it was
+
+#### Scenario: A module path Go refuses leaves the directory as it was
+
+- **WHEN** Go refuses the module path `gopkg.in/demo.v0-unstable` in `go mod init` during `create
+  go` in a directory holding only `.git`
+- **THEN** the run SHALL end `failed`, and the directory SHALL hold only `.git`, unchanged
 
 ### Requirement: A module path Go cannot name the project by is usage
 

@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Call, type Handler, optionalString } from "../../lib/cli-base.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
@@ -6,6 +6,7 @@ import { type TuiQuestion } from "../../lib/tui.ts";
 import { required } from "../call.ts";
 import { setupGit } from "../engine/gitref.ts";
 import { goVersion } from "./inspect.ts";
+import { apply } from "./apply.ts";
 import { plan } from "./plan.ts";
 import {
   type Choice,
@@ -23,9 +24,13 @@ import {
   one,
   pathNotes,
   promptOf,
-  reportActions,
+  report,
   targetOf,
 } from "./verbs.ts";
+import type { Choices } from "./types.ts";
+
+/** Where create builds the project inside the target before anything reaches the target. */
+const STAGE = ".qsm-stack-create";
 
 function requireEmpty(dir: string): void {
   const entries = readdirSync(dir).filter((entry) => entry !== ".git");
@@ -170,10 +175,34 @@ const create: Handler = async (call) => {
   }
   // The directory may have changed while the terminal was asking.
   requireEmpty(dir);
-  return reportActions(dir, plan(dir, { ...checks, project: { language, value: project } }), [
+  return build(dir, { ...checks, project: { language, value: project } }, [
     ...pathNotes(),
     ...(stack.offerCommands?.(project) ?? []),
   ]);
 };
+
+/** Writes the project and runs its setup in a staging directory, and moves the entries into `dir`
+ * only when every action succeeded, so a failed create leaves `dir` as it was. `git init` runs
+ * last, on the moved result, where no repository is yet. */
+function build(dir: string, choices: Choices, notes: readonly string[]) {
+  const stage = join(dir, STAGE);
+  mkdirSync(stage);
+  try {
+    const staged = apply(stage, plan(stage, choices));
+    if (staged.some((result) => result.status === "failed")) {
+      return report(staged, [`nothing was written: ${dir} is as it was`]);
+    }
+    for (const entry of readdirSync(stage)) {
+      renameSync(join(stage, entry), join(dir, entry));
+    }
+    const repository = lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) !== undefined;
+    return report(
+      [...staged, ...(repository ? [] : apply(dir, [{ id: "git-init", kind: "git-init" }]))],
+      notes,
+    );
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+}
 
 export const createHandlers = { create };

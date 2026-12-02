@@ -175,7 +175,11 @@ export function reportActions(
   actions: readonly Action[],
   notes: string[] = pathNotes(),
 ): Outcome {
-  const results = apply(dir, actions);
+  return report(apply(dir, actions), notes);
+}
+
+/** One line per result and per note; `failed` when any result failed. */
+export function report(results: readonly ActionResult[], notes: readonly string[]): Outcome {
   const text = [...results.map(describe), ...notes.map((note) => `note      ${note}`)].join("\n");
   return results.some((result) => result.status === "failed")
     ? fail("failed", text, {
