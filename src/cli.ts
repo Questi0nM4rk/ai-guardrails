@@ -3,6 +3,7 @@
 // qsm-stack: the checks of one repository against its reference tree, behind one binary.
 
 import {
+  type Call,
   flagArg,
   type Handler,
   optionalString,
@@ -10,7 +11,7 @@ import {
   runCli,
   stringList,
 } from "../lib/cli-base.ts";
-import { fail, type Outcome, ok, onPath } from "../lib/outcome.ts";
+import { fail, messageOf, type Outcome, ok, onPath } from "../lib/outcome.ts";
 import { QsmError } from "../lib/qsm-error.ts";
 import { parseManifest } from "../lib/qsm-manifest.ts";
 import { reapOrphaned, reapOwned } from "../lib/reap.ts";
@@ -19,7 +20,7 @@ import { dirOf, err, optOneOf, required, requireRepo } from "./call.ts";
 import {
   compareTrees,
   type DoctorRow,
-  doctorRows,
+  doctorRow,
   headline,
   printRunLines,
   type Verdict,
@@ -32,6 +33,8 @@ import {
 } from "./engine/config.ts";
 import { type GateOutcome, gatesCode, judge, runGates } from "./engine/gate-runner.ts";
 import { resolveRef } from "./engine/gitref.ts";
+import { describeInstall, type Install } from "./engine/checker.ts";
+import { spawnAsync } from "./engine/process.ts";
 import { HOOK_POINTS, type HookPoint, REGISTRY } from "./engine/registry.ts";
 import { suppressionReport } from "./engine/suppressions.ts";
 import { slowCheckers } from "./engine/timings.ts";
@@ -142,22 +145,87 @@ const describeCheckRow = (row: DoctorRow): string =>
     : `MISSING  ${row.check} (${row.binary}), install: ${row.install}`;
 
 /** What every run needs beside the checkers: git, and the binary of each gate the hooks name. */
-function gateRows(config: GatesConfig): DoctorRow[] {
+function gateTools(config: GatesConfig): { check: string; binary: string; install: Install }[] {
   const gates = [...config.hooks["pre-commit"], ...config.hooks["pre-push"]];
-  const tools = [
-    { check: "git", binary: "git", install: "your package manager: git" },
+  return [
+    { check: "git", binary: "git", install: { system: "git" } },
     ...(gates.includes("secrets")
-      ? [{ check: "secrets gate", binary: "gitleaks", install: "your package manager: gitleaks" }]
+      ? [{ check: "secrets gate", binary: "gitleaks", install: { system: "gitleaks" } }]
       : []),
   ];
-  return tools.map((tool) => ({ ...tool, present: onPath(tool.binary) }));
 }
 
-const doctor: Handler = (call) => {
+/** Every binary the recorded languages and gates need, each with its doctor row. */
+function needed(root: string, config: GatesConfig): { row: DoctorRow; install: Install }[] {
+  const specs = REGISTRY.filter((spec) => languageEnabled(spec.language, config.languages));
+  const gates = gateTools(config).map((tool) => ({
+    row: { ...tool, present: onPath(tool.binary), install: describeInstall(tool.install) },
+    install: tool.install,
+  }));
+  const checkers = specs.map((spec) => ({ row: doctorRow(root, spec), install: spec.install }));
+  return [...gates, ...checkers];
+}
+
+/** One install step may download and build: past ten minutes it is taken for stuck. */
+const INSTALL_TIMEOUT_MS = 600_000;
+
+/** Runs the install commands of the missing binaries, in order, after one yes; names the ones the
+ * person installs. A failed command ends the run with its stderr, and none after it runs. */
+async function installMissing(call: Call, root: string, config: GatesConfig): Promise<void> {
+  const yes = flagArg(call, "yes");
+  if (!yes && (call.noInput || !process.stdin.isTTY)) {
+    throw new QsmError(
+      "usage",
+      "doctor --install runs commands only after a yes: pass --yes, or run it in a terminal",
+    );
+  }
+  const missing = needed(root, config)
+    .filter(({ row }) => !row.present)
+    .map(({ install }) => install);
+  for (const line of new Set(
+    missing.flatMap((one) => ("run" in one ? [] : [describeInstall(one)])),
+  )) {
+    err(`[qsm-stack] not run, install it yourself: ${line}`);
+  }
+  const steps = [...new Set(missing.flatMap((one) => ("run" in one ? one.run : [])))];
+  if (steps.length === 0) {
+    return;
+  }
+  err("[qsm-stack] install commands:");
+  for (const step of steps) {
+    err(`  ${step}`);
+  }
+  if (
+    !yes &&
+    !/^y(es)?$/i.test(prompt(`Run these ${steps.length} command(s)? [y/N]`)?.trim() ?? "")
+  ) {
+    throw new QsmError("failed", "cancelled: nothing was installed", {
+      next: "run qsm-stack doctor --install again and answer yes",
+    });
+  }
+  for (const step of steps) {
+    err(`$ ${step}`);
+    const result = await spawnAsync(root, "sh", ["-c", step], INSTALL_TIMEOUT_MS);
+    if (result.error !== undefined || result.status !== 0) {
+      const why =
+        result.stderr.trim() ||
+        (result.error === undefined ? `exit ${String(result.status)}` : messageOf(result.error));
+      throw new QsmError("failed", `${step} failed: ${why}`, {
+        next: "fix what the command names and run qsm-stack doctor --install again",
+      });
+    }
+  }
+}
+
+const doctor: Handler = async (call) => {
   const root = requireRepo(dirOf(call));
   const config = readGatesConfig(root);
-  const specs = REGISTRY.filter((spec) => languageEnabled(spec.language, config.languages));
-  const rows = [...gateRows(config), ...doctorRows(root, specs)];
+  if (flagArg(call, "install")) {
+    await installMissing(call, root, config);
+  } else if (flagArg(call, "yes")) {
+    throw new QsmError("usage", "--yes answers doctor --install; pass both");
+  }
+  const rows = needed(root, config).map(({ row }) => row);
   const text = rows.map(describeCheckRow).join("\n");
   const warnings = slowCheckers(root);
   const absent = rows.filter((row) => !row.present);

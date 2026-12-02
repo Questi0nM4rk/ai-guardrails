@@ -2,6 +2,7 @@ import { type Handler, optionalString, stringList } from "../../lib/cli-base.ts"
 import { ok } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { required } from "../call.ts";
+import { describeInstall } from "../engine/checker.ts";
 import { GATES_FILE, parseGatesConfig } from "../engine/config.ts";
 import { listProfiles } from "../engine/profiles.ts";
 import { recordOf } from "../engine/json.ts";
@@ -55,7 +56,7 @@ const list: Handler = () => {
     language,
     points,
     extensions,
-    install,
+    install: describeInstall(install),
   }));
   return ok(
     { checkers },

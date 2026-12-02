@@ -65,7 +65,7 @@ export const ts: LanguageModule<"ts"> = {
       binary: "bun",
       // `bun check` reports the same errors as tsc, about 2.5 times faster
       // (measured on qsm-marketplace with Bun 1.4.3; older Bun has no `check`).
-      install: "bun upgrade",
+      install: { run: ["bun upgrade"] },
       fileSet: "given",
       configFiles: TS_PROJECT,
       resolvesInstalled: true,

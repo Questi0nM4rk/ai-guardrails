@@ -14,7 +14,7 @@ import { git, gitPaths, type Sha, scratchEnv, type TreeSide } from "./gitref.ts"
 import { hasScaffoldedConfig } from "./profiles.ts";
 import { type Spawned, spawnAsync, timedOut } from "./process.ts";
 import { recordRun, type Timing } from "./timings.ts";
-import { JOBS, type LocalRules, type Point, type ReadFile } from "./checker.ts";
+import { describeInstall, JOBS, type LocalRules, type Point, type ReadFile } from "./checker.ts";
 import {
   asRunAt,
   type CheckSpec,
@@ -883,7 +883,7 @@ function missingPrerequisiteVerdicts(
       return {
         check: spec.name,
         kind: "missing-binary",
-        summary: `${spec.binary} is not installed — install: ${spec.install}`,
+        summary: `${spec.binary} is not installed — install: ${describeInstall(spec.install)}`,
       };
     });
 
@@ -1363,13 +1363,13 @@ export interface DoctorRow {
   install: string;
 }
 
-/** Whether each checker's binary is there, read from the repository's own node_modules/.bin and
+/** Whether a checker's binary is there, read from the repository's own node_modules/.bin and
  * from PATH: doctor starts no process, so it writes nothing and leaves nothing. */
-export function doctorRows(root: string, specs: readonly CheckSpec[]): DoctorRow[] {
-  return specs.map(({ name, binary, install }) => ({
+export function doctorRow(root: string, { name, binary, install }: CheckSpec): DoctorRow {
+  return {
     check: name,
     binary,
     present: resolveBinary(root, binary) !== binary || onPath(binary),
-    install,
-  }));
+    install: describeInstall(install),
+  };
 }

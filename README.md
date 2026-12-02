@@ -42,6 +42,7 @@ qsm-stack languages add py
 qsm-stack languages remove py
 qsm-stack list                                            # show the checker registry and install commands
 qsm-stack doctor                                          # check whether the selected checker binaries are installed
+qsm-stack doctor --install                                # install the missing ones after a yes; --yes without a terminal
 qsm-stack check                                           # compare the staged content against HEAD
 qsm-stack check --against main                            # compare against another commit
 ```

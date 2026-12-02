@@ -124,7 +124,7 @@ const MARKED: CheckSpec = {
   points: ["pre-commit", "pre-push", "ci"],
   extensions: [".txt"],
   binary: "grep",
-  install: "ships with the system",
+  install: { ships: "the system" },
   fileSet: "changed",
   args: (files) => ["-Hn", MARKER, ...files],
   count: (stdout) => countMarkers(stdout),
@@ -232,14 +232,14 @@ describe("compareTrees: scored files", () => {
       ...MARKED,
       name: "absent",
       binary: "qsm-stack-no-such-binary",
-      install: "install it with your package manager",
+      install: { system: "qsm-stack-no-such-binary" },
     };
 
     const { verdicts } = await run(root, head, [absent]);
 
     expect(verdicts).toHaveLength(1);
     expect(verdicts[0]?.kind).toBe("missing-binary");
-    expect(verdicts[0]?.summary).toContain("install it with your package manager");
+    expect(verdicts[0]?.summary).toContain("your package manager: qsm-stack-no-such-binary");
   });
 });
 
@@ -363,7 +363,7 @@ function recorder(fileSet: CheckSpec["fileSet"], extensions: readonly string[] =
     points: ["pre-commit", "pre-push", "ci"],
     extensions,
     binary: "printf",
-    install: "ships with the system",
+    install: { ships: "the system" },
     fileSet,
     args: (files) => ["%s\\n", ...files],
     count: (stdout) => {

@@ -5,8 +5,8 @@ import {
   FROM_COMMIT,
   FROM_PUSH,
   goInstall,
+  systemPackage,
   tool,
-  type Install,
   type LanguageModule,
   type ReadFile,
 } from "../../engine/checker.ts";
@@ -21,8 +21,6 @@ import {
 
 /** What every Go checker reads besides the .go files. */
 const GO_FILES = ["go.mod", "go.sum"];
-
-const GO_INSTALL: Install = "https://go.dev/doc/install, or your package manager: go";
 
 /** No Go gate downloads or runs another toolchain than the one on PATH. */
 const GO_ENV = { GOTOOLCHAIN: "local" };
@@ -121,7 +119,7 @@ export const go: LanguageModule<"go"> = {
       env: { ...GO_ENV, CGO_ENABLED: "0" },
       points: FROM_COMMIT,
       binary: "go",
-      install: GO_INSTALL,
+      install: systemPackage("go"),
       configFiles: GO_FILES,
       // -o /dev/null links every main package and writes nothing: a module of one main package
       // would write its binary into the tree, and -o <dir>/ refuses a module with no main package
@@ -134,7 +132,7 @@ export const go: LanguageModule<"go"> = {
       ...GO_MODULE,
       points: FROM_COMMIT,
       binary: "go",
-      install: GO_INSTALL,
+      install: systemPackage("go"),
       configFiles: GO_FILES,
       args: () => ["mod", "tidy", "-diff"],
       count: (stdout, _stderr, exitCode) => countGoModDiff(stdout, exitCode),
@@ -148,7 +146,7 @@ export const go: LanguageModule<"go"> = {
       ...GO_MODULE,
       points: FROM_PUSH,
       binary: "go",
-      install: GO_INSTALL,
+      install: systemPackage("go"),
       configFiles: GO_FILES,
       args: () => ["test", "-race", "-json", "./..."],
       count: (stdout, _stderr, exitCode) => countGoTest(stdout, exitCode),

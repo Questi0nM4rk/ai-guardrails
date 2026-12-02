@@ -9,6 +9,7 @@ import {
   uvTool,
   dotnetTool,
   shipsWith,
+  systemPackage,
   SEMGREP_ENGINE_SET,
   reportDirOf,
   semgrepRules,
@@ -65,7 +66,7 @@ export const dotnet: LanguageModule<"dotnet"> = {
       points: FROM_PUSH,
       extensions: [".cs"],
       binary: "dotnet",
-      install: "install the dotnet SDK for your distro",
+      install: systemPackage("dotnet-sdk"),
       fileSet: "given",
       configFiles: DOTNET_PROJECT,
       args: () => [

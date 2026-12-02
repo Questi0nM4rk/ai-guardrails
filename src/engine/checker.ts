@@ -18,20 +18,43 @@ export const POINT_NAMES: readonly Point[] = ["edit", "pre-commit", "pre-push", 
 export const FROM_COMMIT: readonly Point[] = ["pre-commit", "pre-push", "ci"];
 export const FROM_PUSH: readonly Point[] = ["pre-push", "ci"];
 
-/** The one line a human can act on: what doctor prints and what a failing checker prints when its
- * binary is absent. Nothing runs it. */
-export type Install = string;
+/** How a binary gets onto PATH: command lines `doctor --install` may run in order, each a
+ * user-level installer and never `sudo`; a package the person installs with the system's package
+ * manager; or a binary that ships with another. */
+export type Install =
+  | { readonly run: readonly string[] }
+  | { readonly system: string }
+  | { readonly ships: string };
 
-export const bunGlobal = (...pkgs: string[]): Install => `bun add -g ${pkgs.join(" ")}`;
-export const uvTool = (pkg: string): Install => `uv tool install ${pkg}`;
-export const goInstall = (url: string): Install => `go install ${url}`;
-export const rustupComponent = (component: string): Install => `rustup component add ${component}`;
-export const dotnetTool = (pkg: string): Install => `dotnet tool install -g ${pkg}`;
+export const bunGlobal = (...pkgs: string[]): Install => ({
+  run: [`bun add -g ${pkgs.join(" ")}`],
+});
+export const uvTool = (pkg: string): Install => ({ run: [`uv tool install ${pkg}`] });
+export const goInstall = (url: string): Install => ({ run: [`go install ${url}`] });
+export const rustupComponent = (component: string): Install => ({
+  run: [`rustup component add ${component}`],
+});
+export const dotnetTool = (pkg: string): Install => ({ run: [`dotnet tool install -g ${pkg}`] });
 /** shellmetrics ships nowhere packaged; upstream's own install is this curl. */
-const SHELLMETRICS_INSTALL: Install =
-  "curl -fsSL https://github.com/shellspec/shellmetrics/raw/master/shellmetrics -o ~/.local/bin/shellmetrics && chmod +x ~/.local/bin/shellmetrics";
-export const systemPackage = (pkg: string): Install => `your package manager: ${pkg}`;
-export const shipsWith = (what: string): Install => `ships with ${what}`;
+const SHELLMETRICS_INSTALL: Install = {
+  run: [
+    "curl -fsSL https://github.com/shellspec/shellmetrics/raw/master/shellmetrics -o ~/.local/bin/shellmetrics",
+    "chmod +x ~/.local/bin/shellmetrics",
+  ],
+};
+export const systemPackage = (pkg: string): Install => ({ system: pkg });
+export const shipsWith = (what: string): Install => ({ ships: what });
+
+/** The one line a human can act on: what doctor prints and what a failing checker prints when its
+ * binary is absent. */
+export function describeInstall(install: Install): string {
+  if ("run" in install) {
+    return install.run.join(" && ");
+  }
+  return "system" in install
+    ? `your package manager: ${install.system}`
+    : `ships with ${install.ships}`;
+}
 
 /** A shell's own parser as a checker: run the interpreter over each file and
  * count the ones it refused. */

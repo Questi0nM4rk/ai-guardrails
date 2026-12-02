@@ -210,6 +210,16 @@
             "type": "string",
             "positional": true,
             "description": "repository path (defaults to cwd)"
+          },
+          {
+            "name": "install",
+            "type": "boolean",
+            "description": "run the install commands of the missing checkers after one yes, then report again"
+          },
+          {
+            "name": "yes",
+            "type": "boolean",
+            "description": "answer yes for doctor --install, without a terminal"
           }
         ]
       },
