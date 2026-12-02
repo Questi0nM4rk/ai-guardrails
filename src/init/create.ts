@@ -188,23 +188,44 @@ const create: Handler = async (call) => {
 };
 
 /** Moves every entry of `stage` into `dir`. When one rename fails, the entries already moved go
- * back, so `dir` is as it was. */
-export function moveInto(stage: string, dir: string): void {
+ * back, so `dir` is as it was; when one of those cannot go back, the error names the entries left
+ * in `dir` and the stage that holds the rest. `rename` is the move: a test swaps it to make the
+ * way back fail, which no real directory does on demand. */
+export function moveInto(
+  stage: string,
+  dir: string,
+  rename: (from: string, to: string) => void = renameSync,
+): void {
   const moved: string[] = [];
   try {
     for (const entry of readdirSync(stage).toSorted()) {
-      renameSync(join(stage, entry), join(dir, entry));
+      rename(join(stage, entry), join(dir, entry));
       moved.push(entry);
     }
   } catch (cause) {
-    for (const entry of moved.toReversed()) {
-      renameSync(join(dir, entry), join(stage, entry));
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    const stuck = moved.toReversed().filter((entry) => {
+      try {
+        rename(join(dir, entry), join(stage, entry));
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    if (stuck.length > 0) {
+      throw new QsmError(
+        "failed",
+        `could not move the project into ${dir}: ${reason}; and could not put back ${stuck.join(", ")}, which stay in ${dir}; the rest of the project is in ${stage}`,
+        {
+          cause,
+          next: `delete those entries of ${dir} and the stage ${stage}, then run create again`,
+        },
+      );
     }
-    throw new QsmError(
-      "failed",
-      `could not move the project into ${dir}: ${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause, next: `${dir} is as it was; fix what the error names and run create again` },
-    );
+    throw new QsmError("failed", `could not move the project into ${dir}: ${reason}`, {
+      cause,
+      next: `${dir} is as it was; fix what the error names and run create again`,
+    });
   }
 }
 
@@ -213,6 +234,7 @@ export function moveInto(stage: string, dir: string): void {
  * the stage when `dir` has no repository, so `.git` moves with the project. */
 function build(dir: string, choices: Choices, notes: readonly string[]) {
   const stage = runTempDir(STAGE, dir);
+  let kept = false;
   try {
     const repository = lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) !== undefined;
     const staged = apply(stage, plan(stage, choices));
@@ -222,10 +244,21 @@ function build(dir: string, choices: Choices, notes: readonly string[]) {
     if (staged.some((result) => result.status === "failed")) {
       return report(staged, [`nothing was written: ${dir} is as it was`]);
     }
-    moveInto(stage, dir);
+    const entries = readdirSync(stage);
+    try {
+      moveInto(stage, dir);
+    } catch (error) {
+      // an entry that did not come back means the project is split: the stage is the evidence
+      kept = entries.some(
+        (entry) => lstatSync(join(stage, entry), { throwIfNoEntry: false }) === undefined,
+      );
+      throw error;
+    }
     return report(staged, notes);
   } finally {
-    rmSync(stage, { recursive: true, force: true });
+    if (!kept) {
+      rmSync(stage, { recursive: true, force: true });
+    }
   }
 }
 

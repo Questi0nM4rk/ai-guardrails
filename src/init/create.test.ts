@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
+import { QsmError } from "../../lib/qsm-error.ts";
 import { moveInto } from "./create.ts";
 
 const DIST = resolve(import.meta.dir, "../../dist");
@@ -139,4 +140,39 @@ test("a move into the directory that fails halfway puts back what it moved", () 
   expect(readdirSync(dir)).toEqual(["z"]);
   expect(readdirSync(join(dir, "z"))).toEqual(["mine.txt"]);
   expect(readdirSync(stage).toSorted()).toEqual(["a.txt", "z"]);
+});
+
+test("a move whose way back fails names the entries left in the directory and the stage", () => {
+  const root = sandboxDir("qsm-create-move-");
+  const stage = join(root, "stage");
+  const dir = join(root, "target");
+  writeIn(stage, "a.txt", "first\n");
+  writeIn(stage, "b.txt", "second\n");
+  writeIn(stage, "z/new.txt", "third\n");
+  writeIn(dir, "z/mine.txt", "kept\n");
+  // a.txt and b.txt move, z fails, and the move of a.txt back fails too
+  const rename = (from: string, to: string) => {
+    if (from === join(dir, "a.txt")) {
+      throw new Error("EBUSY: a.txt is held");
+    }
+    renameSync(from, to);
+  };
+
+  let thrown: unknown;
+  try {
+    moveInto(stage, dir, rename);
+  } catch (error) {
+    thrown = error;
+  }
+
+  expect(thrown).toBeInstanceOf(QsmError);
+  expect(thrown).toMatchObject({ code: "failed" });
+  const message = thrown instanceof Error ? thrown.message : "";
+  expect(message).toContain("could not put back a.txt");
+  expect(message).toContain(dir);
+  expect(message).toContain(stage);
+  expect(message).not.toContain("b.txt,");
+  // b.txt went back, a.txt is the one entry left in the directory
+  expect(readdirSync(dir).toSorted()).toEqual(["a.txt", "z"]);
+  expect(readdirSync(stage).toSorted()).toEqual(["b.txt", "z"]);
 });

@@ -212,6 +212,17 @@ it SHALL put back what it moved and remove the stage, so the directory is left a
 - **THEN** the entries already moved SHALL be back in the staging directory, the directory SHALL
   hold what it held before, and `create` SHALL fail with the entry's error
 
+### Requirement: A move that cannot be undone keeps the stage
+
+When an entry of the project cannot be put back after a failed move, `create` SHALL end `failed`
+naming the entries left in the directory and the stage's path, and SHALL keep the stage.
+
+#### Scenario: A move that cannot be undone keeps the stage
+
+- **WHEN** the move fails on one entry and an entry already moved cannot be put back
+- **THEN** `create` SHALL end `failed` naming that entry and the stage's path, and the stage SHALL
+  stay with the entries not yet moved
+
 ### Requirement: Create removes the stage an earlier create left, and only that
 
 A create SHALL name its stage `.qsm-stack-create.<pid>.<random>` after its own process. Once its
