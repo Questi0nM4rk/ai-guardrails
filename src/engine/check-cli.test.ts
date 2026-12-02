@@ -155,7 +155,7 @@ test("a new push destination starts from its tip regardless of local tracking re
   expect(existingRef.status).toBe(3);
 });
 
-test("check reports a failed git listing with its command and stderr", () => {
+test("a broken repository fails with git's command and stderr, never as a starting point", () => {
   const root = sandboxDir("qsm-stack-broken-git-");
   gates(root);
   mkdirSync(join(root, ".git"));
@@ -164,6 +164,6 @@ test("check reports a failed git listing with its command and stderr", () => {
 
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('"code":"failed"');
-  expect(result.stdout).toContain("git ls-files -z --cached");
+  expect(result.stdout).toContain("git rev-parse --verify -q HEAD^{commit} failed");
   expect(result.stdout).toContain("fatal: not a git repository");
 });

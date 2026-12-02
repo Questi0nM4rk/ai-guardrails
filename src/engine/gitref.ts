@@ -108,9 +108,14 @@ export function gitPaths(root: string, args: readonly string[], input?: string):
 }
 
 /** `ref` as a commit id, or null when it names none (including "no commits
- * yet", which is not an error — a fresh repository has no HEAD). */
+ * yet", which is not an error — a fresh repository has no HEAD). With `-q`, git exits 1 in
+ * silence for a ref it cannot find; any other failure is git's and stops the run. */
 export function resolveRef(root: string, ref: string): Sha | null {
-  const result = git(root, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]);
-  const id = result.stdout.trim();
-  return result.status === 0 && isSha(id) ? id : null;
+  const args = ["rev-parse", "--verify", "-q", `${ref}^{commit}`];
+  const result = git(root, args);
+  if (result.status === 1 && result.stderr.trim() === "") {
+    return null;
+  }
+  const id = requireGitSuccess(args, result).trim();
+  return isSha(id) ? id : null;
 }
