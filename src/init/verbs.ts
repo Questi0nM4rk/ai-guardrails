@@ -170,7 +170,7 @@ export function pathNotes(): string[] {
 const describe = (result: ActionResult): string =>
   `${result.status.padEnd(9)} ${result.id}${result.detail === undefined ? "" : `: ${result.detail}`}`;
 
-export function reportActions(
+function reportActions(
   dir: string,
   actions: readonly Action[],
   notes: string[] = pathNotes(),
