@@ -35,7 +35,7 @@ function filesFor(
   return [...byName.values()];
 }
 
-/** The files one profile ships for `languages`, in LANGUAGE_TABLE order. A
+/** The files one profile ships for `languages`, in the order of `LANGUAGES`, the module list. A
  * language with nothing embedded for this profile ships nothing. */
 export function profileFiles(
   profile: string,
