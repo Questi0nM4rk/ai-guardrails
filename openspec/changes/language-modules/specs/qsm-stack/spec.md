@@ -11,7 +11,8 @@ from one list and from no other place.
 
 - **WHEN** a directory `src/languages/<new>/` with a module is added and named in the list
 - **THEN** `list --json` SHALL show its checkers, and `init --languages <new>` SHALL write its
-  profile, with no other source file changed
+  profile, with no other hand-written source file changed (`bun run build` rebuilds the generated
+  `src/engine/profiles-data.ts`)
 
 ### Requirement: A fixer belongs to a checker
 
