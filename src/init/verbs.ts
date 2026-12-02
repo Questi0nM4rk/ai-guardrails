@@ -28,9 +28,9 @@ export function targetOf(call: Call): string {
   return target;
 }
 
-type Ask = (question: TuiQuestion) => Promise<string[] | null>;
+export type Ask = (question: TuiQuestion) => Promise<string[] | null>;
 
-async function promptOf(call: Call): Promise<Ask | null> {
+export async function promptOf(call: Call): Promise<Ask | null> {
   const frames = flagArg(call, "frames");
   if (call.noInput || (!process.stdin.isTTY && !frames)) {
     return null;
@@ -49,7 +49,7 @@ async function promptOf(call: Call): Promise<Ask | null> {
   };
 }
 
-const SELECTABLE = LANGUAGES.filter((language) => {
+export const SELECTABLE = LANGUAGES.filter((language) => {
   const info: LanguageInfo = LANGUAGE_TABLE[language];
   return info.alwaysOn !== true;
 });
@@ -143,14 +143,20 @@ export async function checkChoices(
     throw new QsmError("usage", "--target applies to TypeScript; include ts in --languages");
   }
   return {
-    languages,
-    profile: choice(profile, "--profile", profiles),
-    targets: choice(target, "--target", ["node", "browser"]) === "browser" ? { ts: target } : {},
+    languages: ["docs", "multi", ...languages],
+    gates: {
+      hooks: { "pre-commit": ["checks"], "pre-push": ["checks"] },
+      languages: [...languages],
+      profile: choice(profile, "--profile", profiles),
+      ...(choice(target, "--target", ["node", "browser"]) === "browser"
+        ? { targets: { ts: target } }
+        : {}),
+    },
     replace: new Set(stringList(call, "replace")),
   };
 }
 
-const CANCELLED = fail("failed", "cancelled: nothing was written", {
+export const CANCELLED = fail("failed", "cancelled: nothing was written", {
   next: "run the command again with the choices you want",
 });
 
@@ -179,23 +185,11 @@ export function reportActions(
     : ok({ results, notes }, text);
 }
 
-const init: Handler = async (call) => {
-  const dir = targetOf(call);
-  const prompt = await promptOf(call);
-  const given = optionalString(call, "languages");
-  if (given === undefined && prompt === null) {
-    throw new QsmError("usage", "--languages is required with no terminal input");
-  }
-  const picked =
-    given === undefined ? await prompt?.(fromTui(dir)) : given.split(",").map((id) => id.trim());
-  if (picked === null || picked === undefined) {
-    return CANCELLED;
-  }
-  const languages = [...new Set(picked.map((id) => choice(id, "--languages", SELECTABLE)))];
-  const choices = await checkChoices(call, prompt, languages);
-  if (choices === null) {
-    return CANCELLED;
-  }
+export async function applyChoices(
+  dir: string,
+  choices: Choices,
+  prompt: Ask | null,
+): Promise<Outcome> {
   const actions = plan(dir, choices);
   if (prompt === null) {
     return reportActions(dir, actions);
@@ -223,6 +217,26 @@ const init: Handler = async (call) => {
     }
   }
   return reportActions(dir, plan(dir, { ...choices, replace }));
+}
+
+const init: Handler = async (call) => {
+  const dir = targetOf(call);
+  const prompt = await promptOf(call);
+  const given = optionalString(call, "languages");
+  if (given === undefined && prompt === null) {
+    throw new QsmError("usage", "--languages is required with no terminal input");
+  }
+  const picked =
+    given === undefined ? await prompt?.(fromTui(dir)) : given.split(",").map((id) => id.trim());
+  if (picked === null || picked === undefined) {
+    return CANCELLED;
+  }
+  const languages = [...new Set(picked.map((id) => choice(id, "--languages", SELECTABLE)))];
+  const choices = await checkChoices(call, prompt, languages);
+  if (choices === null) {
+    return CANCELLED;
+  }
+  return applyChoices(dir, choices, prompt);
 };
 
 export const initHandlers = { init };

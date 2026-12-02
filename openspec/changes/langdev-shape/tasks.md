@@ -11,7 +11,7 @@
       `init questions` and `init apply` removed. Proof: the scenarios of "Init sets up the checks
       of the languages the person picks", "A config that exists with other content is kept unless
       the person replaces it" and "Contract 4, two doors over one step" as tests through the CLI.
-- [ ] 1.3 `languages list|add|remove` and `list`. Proof: the scenarios of "Languages are added and
+- [x] 1.3 `languages list|add|remove` and `list`. Proof: the scenarios of "Languages are added and
       removed by name" and "List shows the checker registry".
 - [ ] 1.4 `install` and `uninstall` from `src/engine/git-hooks.ts`. Proof: the scenarios of
       "Install and uninstall handle the git hooks"; the PATH note scenario.

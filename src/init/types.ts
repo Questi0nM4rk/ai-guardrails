@@ -1,9 +1,9 @@
+import type { GatesConfig } from "../engine/config.ts";
 import type { Language } from "../engine/registry.ts";
 
 export interface Choices {
   readonly languages: readonly Language[];
-  readonly profile: string;
-  readonly targets: Readonly<Record<string, string>>;
+  readonly gates: GatesConfig;
   readonly replace: ReadonlySet<string>;
 }
 

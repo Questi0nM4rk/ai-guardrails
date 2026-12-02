@@ -18,24 +18,16 @@ function fileAction(dir: string, file: WantedFile, replace: ReadonlySet<string>)
 
 export function plan(dir: string, choices: Choices): Action[] {
   const files = profileFiles(
-    choices.profile,
-    ["docs", "multi", ...choices.languages],
-    choices.targets,
+    choices.gates.profile ?? "general",
+    choices.languages,
+    choices.gates.targets,
   );
   const actions = files.map(({ file, content }) =>
     fileAction(dir, { path: file, content }, choices.replace),
   );
   const gates = fileAction(
     dir,
-    {
-      path: GATES_FILE,
-      content: gatesConfigText({
-        hooks: { "pre-commit": ["checks"], "pre-push": ["checks"] },
-        languages: [...choices.languages],
-        profile: choices.profile,
-        ...(Object.keys(choices.targets).length === 0 ? {} : { targets: { ...choices.targets } }),
-      }),
-    },
+    { path: GATES_FILE, content: gatesConfigText(choices.gates) },
     choices.replace,
   );
   return [...actions, { ...gates, dependsOn: actions.map((action) => action.id) }];

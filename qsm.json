@@ -42,6 +42,78 @@
           }
         ]
       },
+      "qsm-stack languages": {
+        "description": "List languages recorded in the gates file",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "directory to set up (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack languages list": {
+        "description": "List languages recorded in the gates file",
+        "args": [
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "directory to set up (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack languages add": {
+        "description": "Record a language and set up its configs",
+        "args": [
+          {
+            "name": "name",
+            "type": "string",
+            "positional": true,
+            "required": true,
+            "description": "language name"
+          },
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "directory to set up (defaults to cwd)"
+          },
+          {
+            "name": "replace",
+            "type": "string",
+            "repeatable": true,
+            "description": "replace the config at this relative path"
+          },
+          {
+            "name": "frames",
+            "type": "boolean",
+            "description": "print plain TUI frames and read scripted keys from stdin"
+          }
+        ]
+      },
+      "qsm-stack languages remove": {
+        "description": "Remove a language from the gates file and keep its configs",
+        "args": [
+          {
+            "name": "name",
+            "type": "string",
+            "positional": true,
+            "required": true,
+            "description": "language name"
+          },
+          {
+            "name": "dir",
+            "type": "string",
+            "positional": true,
+            "description": "directory to set up (defaults to cwd)"
+          }
+        ]
+      },
+      "qsm-stack list": {
+        "description": "List checkers, languages, points, extensions and install commands"
+      },
       "qsm-stack check": {
         "description": "Compare what is staged against a reference commit through every selected checker (exit 3 = worse, 4 = a checker is missing)",
         "args": [
