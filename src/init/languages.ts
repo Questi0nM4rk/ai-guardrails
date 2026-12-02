@@ -4,8 +4,10 @@ import { QsmError } from "../../lib/qsm-error.ts";
 import { required } from "../call.ts";
 import { GATES_FILE, parseGatesConfig } from "../engine/config.ts";
 import { listProfiles } from "../engine/profiles.ts";
+import { recordOf } from "../engine/json.ts";
 import { LANGUAGES, REGISTRY } from "../engine/registry.ts";
 import { regularFile } from "./files.ts";
+import { profileOf } from "./plan.ts";
 import { applyChoices, choice, promptOf, targetOf } from "./verbs.ts";
 
 function recorded(dir: string) {
@@ -13,33 +15,32 @@ function recorded(dir: string) {
   if (text === undefined) {
     throw new QsmError("usage", `${GATES_FILE} is missing; run qsm-stack init first`);
   }
-  return parseGatesConfig(GATES_FILE, text);
+  return { gates: parseGatesConfig(GATES_FILE, text), text };
 }
 
 const listLanguages: Handler = (call) => {
-  const { languages } = recorded(targetOf(call));
+  const { languages } = recorded(targetOf(call)).gates;
   return ok({ languages }, languages.join("\n"));
 };
 
 const changeLanguage: Handler = async (call) => {
   const dir = targetOf(call);
-  const gates = recorded(dir);
+  const { gates, text } = recorded(dir);
+  choice(profileOf(gates), `${GATES_FILE} profile`, listProfiles());
   const adding = call.verb === "languages add";
   const name = choice(required(optionalString(call, "name"), "name"), "language", LANGUAGES);
+  if (!adding && !gates.languages.includes(name)) {
+    return ok({ languages: gates.languages }, `unchanged ${name} is already absent`);
+  }
   const languages = adding
     ? [...new Set([...gates.languages, name])]
     : gates.languages.filter((language) => language !== name);
-  if (!adding && !gates.languages.includes(name)) {
-    return ok({ languages }, `unchanged ${name} is already absent`);
-  }
-  if (adding && gates.profile !== undefined) {
-    choice(gates.profile, `${GATES_FILE} profile`, listProfiles());
-  }
   return applyChoices(
     dir,
     {
       languages: adding ? [name] : [],
       gates: { ...gates, languages },
+      recorded: recordOf(JSON.parse(text)) ?? {},
       replace: new Set([GATES_FILE, ...stringList(call, "replace")]),
     },
     adding ? await promptOf(call) : null,

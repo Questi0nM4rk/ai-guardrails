@@ -81,6 +81,12 @@ action). `languages add <name>` SHALL record the language and write its configs,
 it; `languages remove <name>` SHALL take it out of the record and leave its configs on disk. Both
 SHALL end `usage` in a directory with no `.qsm-stack/gates.json`, naming `init`.
 
+#### Scenario: A language change keeps every other field
+
+- **WHEN** `languages add py` and then `languages remove py` run on a gates.json that holds a field
+  qsm-stack does not know between `hooks` and `languages`
+- **THEN** each SHALL change only `languages`, and every other field SHALL keep its value and place
+
 #### Scenario: A language added is checked
 
 - **WHEN** `languages add py` runs in a repository whose gates record `ts`, and a staged `.py`
@@ -91,6 +97,16 @@ SHALL end `usage` in a directory with no `.qsm-stack/gates.json`, naming `init`.
 
 - **WHEN** `languages remove py` runs
 - **THEN** gates.json SHALL no longer record `py`, and `ruff.toml` SHALL stay
+
+### Requirement: A language change needs the profile init recorded
+
+`languages add` and `languages remove` SHALL end `usage` naming `init --profile`, and write
+nothing, when gates.json records no profile; they never pick a profile themselves.
+
+#### Scenario: A gates.json without a profile is usage
+
+- **WHEN** `languages add ts` runs on a gates.json with no `profile`
+- **THEN** it SHALL exit 2 naming `init --profile`, and gates.json SHALL keep its bytes
 
 ### Requirement: Install and uninstall handle the git hooks
 

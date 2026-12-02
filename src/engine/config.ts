@@ -6,7 +6,7 @@ import { messageOf } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { isErrno } from "./errors.ts";
 import { gitPaths, type TreeSide } from "./gitref.ts";
-import { arrayOf, recordOf } from "./json.ts";
+import { arrayOf, jsonFileText, recordOf } from "./json.ts";
 import { isTestFile } from "./test-files.ts";
 import {
   type GateName,
@@ -296,27 +296,16 @@ export function parseGatesConfig(path: string, text: string): GatesConfig {
   };
 }
 
-const list = (names: readonly string[]): string =>
-  `[${names.map((name) => JSON.stringify(name)).join(", ")}]`;
-
-const pairs = (record: Readonly<Record<string, string>>): string =>
-  `{ ${Object.entries(record)
-    .map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`)
-    .join(", ")} }`;
-
 /** `config` as the text of gates.json, laid out as the formatter keeps it, so the file `init`
  * writes is never a formatting finding. */
 export function gatesConfigText(config: GatesConfig): string {
-  const fields = [
-    `  "hooks": {\n    "pre-commit": ${list(config.hooks["pre-commit"])},\n    "pre-push": ${list(config.hooks["pre-push"])}\n  }`,
-    `  "languages": ${list(config.languages)}`,
-    ...(config.targets === undefined ? [] : [`  "targets": ${pairs(config.targets)}`]),
-    ...(config.profile === undefined ? [] : [`  "profile": ${JSON.stringify(config.profile)}`]),
-    ...(config.off === undefined || config.off.length === 0
-      ? []
-      : [`  "off": ${list(config.off)}`]),
-  ];
-  return `{\n${fields.join(",\n")}\n}\n`;
+  return jsonFileText({
+    hooks: config.hooks,
+    languages: config.languages,
+    ...(config.targets === undefined ? {} : { targets: config.targets }),
+    ...(config.profile === undefined ? {} : { profile: config.profile }),
+    ...(config.off === undefined || config.off.length === 0 ? {} : { off: config.off }),
+  });
 }
 
 /** The repository root of `start`, or null when it is not inside a git

@@ -79,3 +79,41 @@ test("language changes require init; the registry can be listed anywhere", () =>
   expect(arrayOf(go?.points)?.length).toBeGreaterThan(0);
   expect(typeof go?.install).toBe("string");
 });
+
+test("language changes keep every recorded field and need a recorded profile", () => {
+  const dir = sandboxDir("qsm-languages-");
+  const recorded = [
+    "{",
+    '  "hooks": {',
+    '    "pre-commit": ["checks"],',
+    '    "pre-push": []',
+    "  },",
+    '  "mine": {',
+    '    "keep": [1, 2]',
+    "  },",
+    '  "languages": ["ts"],',
+    '  "profile": "general",',
+    '  "later": "kept"',
+    "}",
+    "",
+  ].join("\n");
+  writeIn(dir, ".qsm-stack/gates.json", recorded);
+  const gates = join(dir, ".qsm-stack/gates.json");
+
+  expect(stack(dir, "languages", "add", "py").status).toBe(0);
+  expect(readFileSync(gates, "utf8")).toBe(
+    recorded.replace('"languages": ["ts"]', '"languages": ["ts", "py"]'),
+  );
+  expect(stack(dir, "languages", "remove", "py").status).toBe(0);
+  expect(readFileSync(gates, "utf8")).toBe(recorded);
+
+  const unprofiled = recorded.replace('  "profile": "general",\n', "");
+  writeIn(dir, ".qsm-stack/gates.json", unprofiled);
+  for (const action of ["add", "remove"]) {
+    const refused = stack(dir, "languages", action, "ts");
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toContain("init --profile");
+  }
+  expect(readFileSync(gates, "utf8")).toBe(unprofiled);
+  expect(existsSync(join(dir, "ruff.toml"))).toBe(true);
+});

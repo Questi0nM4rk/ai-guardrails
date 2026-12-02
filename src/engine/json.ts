@@ -26,3 +26,48 @@ export function str(value: unknown): string {
 export function num(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
+
+/** The widest line the formatter keeps an array on (oxfmt's default, measured). */
+const LINE_WIDTH = 100;
+
+const isScalar = (value: unknown): boolean => value === null || typeof value !== "object";
+
+/** What follows item `at` of `count` on its line: a comma, or nothing after the last. */
+const comma = (at: number, count: number): string => (at === count - 1 ? "" : ",");
+
+/**
+ * `value` as JSON in the layout oxfmt keeps, so a merged file is no formatting finding: an object
+ * one key a line, an array of scalars on its line while that fits, any other array one item a
+ * line. `lead` is what stands before the value on its line, `trail` after it (a comma, or none on
+ * the last one), `indent` that line's indent.
+ */
+function jsonText(value: unknown, indent: string, lead: string, trail: string): string {
+  const inner = `${indent}  `;
+  if (Array.isArray(value)) {
+    const flat = `[${value.map((one) => JSON.stringify(one)).join(", ")}]`;
+    if (value.every(isScalar) && `${indent}${lead}${flat}${trail}`.length <= LINE_WIDTH) {
+      return flat;
+    }
+    const items = value.map(
+      (one, at) => `${inner}${jsonText(one, inner, "", comma(at, value.length))}`,
+    );
+    return `[\n${items.join(",\n")}\n${indent}]`;
+  }
+  if (isRecord(value)) {
+    const entries = Object.entries(value);
+    if (entries.length === 0) {
+      return "{}";
+    }
+    const lines = entries.map(([key, one], at) => {
+      const head = `${JSON.stringify(key)}: `;
+      return `${inner}${head}${jsonText(one, inner, head, comma(at, entries.length))}`;
+    });
+    return `{\n${lines.join(",\n")}\n${indent}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** `value` as the text of a JSON file in the layout oxfmt keeps, with its final newline. */
+export function jsonFileText(value: unknown): string {
+  return `${jsonText(value, "", "", "")}\n`;
+}

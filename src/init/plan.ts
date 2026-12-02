@@ -1,4 +1,6 @@
-import { GATES_FILE, gatesConfigText } from "../engine/config.ts";
+import { QsmError } from "../../lib/qsm-error.ts";
+import { GATES_FILE, type GatesConfig, gatesConfigText } from "../engine/config.ts";
+import { jsonFileText } from "../engine/json.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import { regularFile, type WantedFile } from "./files.ts";
 import { STACKS } from "./stacks.ts";
@@ -30,9 +32,20 @@ function setupActions(choices: Choices, after: string): Action[] {
   return actions;
 }
 
+/** The profile gates.json records; a gates.json without one was not written by `init`. */
+export function profileOf(gates: GatesConfig): string {
+  if (gates.profile === undefined) {
+    throw new QsmError(
+      "usage",
+      `${GATES_FILE} records no profile; run qsm-stack init --profile <name>`,
+    );
+  }
+  return gates.profile;
+}
+
 export function plan(dir: string, choices: Choices): Action[] {
   const checks = profileFiles(
-    choices.gates.profile ?? "general",
+    profileOf(choices.gates),
     choices.languages,
     choices.gates.targets,
   ).map(({ file, content }) => ({ path: file, content }));
@@ -44,7 +57,10 @@ export function plan(dir: string, choices: Choices): Action[] {
     dir,
     {
       path: GATES_FILE,
-      content: gatesConfigText(choices.gates),
+      content:
+        choices.recorded === undefined
+          ? gatesConfigText(choices.gates)
+          : jsonFileText({ ...choices.recorded, languages: choices.gates.languages }),
     },
     choices.replace,
   );
