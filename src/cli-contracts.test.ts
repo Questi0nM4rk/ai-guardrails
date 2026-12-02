@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sandboxDir, writeIn } from "../lib/fixtures/sandbox.ts";
+import { sandboxDir } from "../lib/fixtures/sandbox.ts";
 import { isRecord, OUTCOMES } from "../lib/outcome.ts";
 import { parseManifest, toKebab, verbsOf } from "../lib/qsm-manifest.ts";
 import manifestJson from "../qsm.json" with { type: "json" };
@@ -33,65 +33,77 @@ function isolatedCall() {
   ]) {
     mkdirSync(dir);
   }
-  writeIn(root, "answers.json", "{}");
-  return { root, cwd, env };
+  return { cwd, env };
 }
 
-test("the built CLI leaves HOME empty and reports a table outcome for fuzzed flags", () => {
+/** One call of the built CLI: it leaves HOME empty and TMPDIR as it found it, and ends in the exit
+ * table, with one envelope under `--json`. */
+function expectTableOutcome(
+  { cwd, env }: ReturnType<typeof isolatedCall>,
+  argv: readonly string[],
+): void {
+  const call = argv.join(" ");
+  const tmpBefore = readdirSync(env.TMPDIR);
+  const result = spawnSync(binary, [...argv], {
+    cwd,
+    env,
+    encoding: "utf8",
+    timeout: 2_000,
+    killSignal: "SIGKILL",
+  });
+  expect(result.error, call).toBeUndefined();
+  expect(readdirSync(env.HOME), call).toEqual([]);
+  expect(readdirSync(env.TMPDIR), call).toEqual(tmpBefore);
+  const outcome = Object.entries(OUTCOMES).find(([, row]) => row.exit === result.status);
+  if (outcome === undefined) {
+    throw new Error(`${call}: unexpected exit ${result.status ?? result.signal}`);
+  }
+  if (!argv.includes("--json")) {
+    return;
+  }
+  const line = result.stdout.replace(/\n$/, "");
+  expect(line, call).not.toContain("\n");
+  const envelope: unknown = JSON.parse(line);
+  if (!isRecord(envelope)) {
+    throw new Error(`${call}: expected a JSON envelope`);
+  }
+  const [code, { exit, reason }] = outcome;
+  expect(envelope, call).toMatchObject({ code, exit, reason });
+  expect(Object.keys(envelope).toSorted(), call).toEqual([
+    "code",
+    "data",
+    "exit",
+    "message",
+    "reason",
+    "warnings",
+  ]);
+  expect(typeof envelope.message, call).toBe("string");
+  expect(
+    Array.isArray(envelope.warnings) && envelope.warnings.every((w) => typeof w === "string"),
+    call,
+  ).toBe(true);
+}
+
+test("the built CLI leaves HOME empty and TMPDIR as it was, and reports a table outcome for an undeclared verb and every fuzzed flag", () => {
+  const isolated = isolatedCall();
+  expectTableOutcome(isolated, [`nope-${randomUUID()}`, "--json"]);
   for (const [verb, declaration] of verbsOf(manifest, "qsm-stack")) {
-    const { root, cwd, env } = isolatedCall();
     const declared = declaration.args ?? [];
-    const args = declared
+    const given = (arg: (typeof declared)[number], value: string) =>
+      arg.positional ? value : `--${toKebab(arg.name)}=${value}`;
+    const required = declared
       .filter((arg) => arg.required)
-      .map((arg) => {
-        const value =
-          arg.choices?.[0] ?? (arg.name === "answers" ? join(root, "answers.json") : "test");
-        return arg.positional ? value : `--${toKebab(arg.name)}=${value}`;
-      });
-    const flag = `--${toKebab(declared.find((arg) => !arg.positional)?.name ?? "fuzz")}`;
-    const fuzzed = [
-      ...args.filter((arg) => !arg.startsWith(`${flag}=`)),
-      `${flag}=fuzz-${randomUUID()}`,
-    ];
-    for (const tail of [args, fuzzed, [...fuzzed, "--json"]]) {
-      const argv = [...verb.split(" "), ...tail];
-      const call = argv.join(" ");
-      const result = spawnSync(binary, argv, {
-        cwd,
-        env,
-        encoding: "utf8",
-        timeout: 2_000,
-        killSignal: "SIGKILL",
-      });
-      expect(result.error, call).toBeUndefined();
-      expect(readdirSync(env.HOME), call).toEqual([]);
-      const outcome = Object.entries(OUTCOMES).find(([, row]) => row.exit === result.status);
-      if (outcome === undefined) {
-        throw new Error(`${call}: unexpected exit ${result.status ?? result.signal}`);
-      }
-      if (tail.includes("--json")) {
-        const line = result.stdout.replace(/\n$/, "");
-        expect(line, call).not.toContain("\n");
-        const envelope: unknown = JSON.parse(line);
-        if (!isRecord(envelope)) {
-          throw new Error(`${call}: expected a JSON envelope`);
-        }
-        const [code, { exit, reason }] = outcome;
-        expect(envelope, call).toMatchObject({ code, exit, reason });
-        expect(Object.keys(envelope).toSorted(), call).toEqual([
-          "code",
-          "data",
-          "exit",
-          "message",
-          "reason",
-          "warnings",
-        ]);
-        expect(typeof envelope.message, call).toBe("string");
-        expect(
-          Array.isArray(envelope.warnings) && envelope.warnings.every((w) => typeof w === "string"),
-          call,
-        ).toBe(true);
-      }
+      .map((arg) => given(arg, arg.choices?.[0] ?? "test"));
+    const verbArgs = verb.split(" ");
+    for (const tail of [required, [...required, "--json"]]) {
+      expectTableOutcome(isolatedCall(), [...verbArgs, ...tail]);
+    }
+    for (const arg of declared) {
+      const fuzzed = given(arg, `fuzz-${randomUUID()}`);
+      const others = declared
+        .filter((other) => other.required === true && other !== arg)
+        .map((other) => given(other, other.choices?.[0] ?? "test"));
+      expectTableOutcome(isolatedCall(), [...verbArgs, ...others, fuzzed, "--json"]);
     }
   }
-}, 20_000);
+}, 10_000);
