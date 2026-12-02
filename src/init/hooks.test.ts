@@ -112,6 +112,20 @@ test("uninstall removes only the owned hooks and names an edited one", () => {
   expect(run(dir, "git", "config", "--get", "core.hooksPath").status).toBe(1);
 });
 
+test("install sets up the target, not a repository the caller's GIT_DIR names", () => {
+  const dir = repo();
+  const other = repo();
+  const env = { ...process.env, GIT_DIR: join(other, ".git"), GIT_INDEX_FILE: join(other, "x") };
+
+  const installed = spawnSync(STACK, ["install", dir], { encoding: "utf8", env });
+
+  expect(installed.status).toBe(0);
+  expect(run(dir, "git", "config", "core.hooksPath").stdout).toBe(".githooks\n");
+  expect(run(other, "git", "config", "--get", "core.hooksPath").status).toBe(1);
+  expect(spawnSync(STACK, ["uninstall", dir], { encoding: "utf8", env }).status).toBe(0);
+  expect(run(dir, "git", "config", "--get", "core.hooksPath").status).toBe(1);
+});
+
 test("install by absolute path names qsm-stack when it is off PATH", () => {
   const dir = repo();
   const result = spawnSync(STACK, ["install"], {

@@ -84,6 +84,13 @@ export function git(
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
+/** `git -C root args` for a setup verb (init, languages, install, uninstall, create): it acts on
+ * `root` alone, so a repository the caller's environment names (GIT_DIR and the rest) never stands
+ * in for it. A hook's git run keeps that environment on purpose, so `hook` and `check` use `git`. */
+export function setupGit(root: string, args: readonly string[]): GitRun {
+  return git(root, args, { env: scratchEnv() });
+}
+
 /** Git commands whose nonzero exit means the requested operation failed. */
 export function requireGitSuccess(args: readonly string[], result: GitRun): string {
   if (result.status !== 0) {
@@ -100,8 +107,12 @@ export function requireGitSuccess(args: readonly string[], result: GitRun): stri
 }
 
 /** A successful Git listing, with NUL separators so filenames can contain whitespace. */
-export function gitPaths(root: string, args: readonly string[], input?: string): string[] {
-  const result = git(root, args, input === undefined ? {} : { input });
+export function gitPaths(
+  root: string,
+  args: readonly string[],
+  options: { input?: string; env?: NodeJS.ProcessEnv } = {},
+): string[] {
+  const result = git(root, args, options);
   return requireGitSuccess(args, result)
     .split("\0")
     .filter((path) => path.length > 0);

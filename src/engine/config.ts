@@ -129,7 +129,9 @@ export function pathsWithAttr(
     return found;
   }
   const source = side.kind === "index" ? "--cached" : `--source=${side.sha}`;
-  const fields = gitPaths(root, ["check-attr", source, "-z", "--stdin", attr], paths.join("\0"));
+  const fields = gitPaths(root, ["check-attr", source, "-z", "--stdin", attr], {
+    input: paths.join("\0"),
+  });
   for (let at = 0; at + 2 < fields.length; at += 3) {
     const [path, , value] = fields.slice(at, at + 3);
     if (path !== undefined && value !== undefined && values.includes(value)) {

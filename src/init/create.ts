@@ -4,7 +4,7 @@ import { type Call, type Handler, optionalString } from "../../lib/cli-base.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { type TuiQuestion } from "../../lib/tui.ts";
 import { required } from "../call.ts";
-import { git, scratchEnv } from "../engine/gitref.ts";
+import { setupGit } from "../engine/gitref.ts";
 import { goVersion } from "./inspect.ts";
 import { plan } from "./plan.ts";
 import {
@@ -38,7 +38,7 @@ function requireEmpty(dir: string): void {
   }
   if (
     (!dotGit.isDirectory() && !dotGit.isFile()) ||
-    git(dir, ["rev-parse", "--show-prefix"], { env: scratchEnv() }).stdout !== "\n"
+    setupGit(dir, ["rev-parse", "--show-prefix"]).stdout !== "\n"
   ) {
     throw new QsmError(
       "usage",

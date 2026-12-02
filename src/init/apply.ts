@@ -6,7 +6,7 @@ import { writeAtomic } from "../../lib/fs.ts";
 import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/outcome.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
-import { git } from "../engine/gitref.ts";
+import { setupGit } from "../engine/gitref.ts";
 import type { Action, ActionResult } from "./types.ts";
 
 const WROTE = { create: "created", replace: "replaced" } as const;
@@ -31,7 +31,7 @@ function runCommand(
 function run(dir: string, action: Action): Pick<ActionResult, "status" | "detail"> {
   switch (action.kind) {
     case "git-init": {
-      const result = git(dir, ["init", "-q"]);
+      const result = setupGit(dir, ["init", "-q"]);
       return result.status === 0
         ? { status: "done" }
         : { status: "failed", detail: result.stderr.trim() };

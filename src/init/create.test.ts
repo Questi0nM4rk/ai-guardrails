@@ -44,6 +44,21 @@ test("a TypeScript CLI builds and checks on its first commit", () => {
   expect(JSON.parse(binary.stdout)).toMatchObject({ code: "usage", exit: 2 });
 }, 120_000);
 
+test("create makes the target's repository whatever GIT_DIR the caller has", () => {
+  const dir = join(sandboxDir("qsm-create-"), "demo");
+  mkdirSync(dir);
+  const other = sandboxDir("qsm-create-other-");
+  expect(run(other, "git", ["init", "-q"]).status).toBe(0);
+  const created = spawnSync(STACK, ["create", "ts", dir, "--profile", "general", "--no-input"], {
+    encoding: "utf8",
+    env: { ...process.env, GIT_DIR: join(other, ".git"), GIT_WORK_TREE: other },
+  });
+
+  expect(created.status).toBe(0);
+  expect(run(dir, "git", ["rev-parse", "--show-toplevel"]).stdout.trim()).toBe(dir);
+  expect(readdirSync(other)).toEqual([".git"]);
+});
+
 test("create refuses multiple languages, unknown stacks, and nonempty directories", () => {
   const dir = sandboxDir("qsm-create-");
   for (const language of ["ts,go", "py"]) {

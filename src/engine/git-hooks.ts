@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { writeAtomic } from "../../lib/fs.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { regularFile } from "../init/files.ts";
-import { git, requireGitSuccess } from "./gitref.ts";
+import { requireGitSuccess, setupGit } from "./gitref.ts";
 import { HOOK_POINTS, type HookPoint } from "./registry.ts";
 
 const HOOKS_DIR = ".githooks";
@@ -30,7 +30,7 @@ const HOOK_FILES = HOOK_POINTS.map((point) => ({
 
 function hooksPath(root: string, local = false): string | undefined {
   const args = ["config", ...(local ? ["--local"] : []), "--get", "core.hooksPath"];
-  const result = git(root, args);
+  const result = setupGit(root, args);
   return result.status === 1 ? undefined : requireGitSuccess(args, result).trimEnd();
 }
 
@@ -47,7 +47,7 @@ function oldHook(dir: string, name: string): boolean {
 
 function foreignHooks(root: string): string[] {
   const args = ["rev-parse", "--git-common-dir"];
-  const common = requireGitSuccess(args, git(root, args)).trimEnd();
+  const common = requireGitSuccess(args, setupGit(root, args)).trimEnd();
   const dir = resolve(root, common, "hooks");
   if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) {
     return [];
@@ -97,7 +97,7 @@ export function installHooks(root: string): string[] {
   });
   if (local !== HOOKS_DIR) {
     const args = ["config", "--local", "core.hooksPath", HOOKS_DIR];
-    requireGitSuccess(args, git(root, args));
+    requireGitSuccess(args, setupGit(root, args));
   }
   return [...lines, `core.hooksPath = ${HOOKS_DIR}`];
 }
@@ -108,7 +108,7 @@ export function uninstallHooks(root: string): string[] {
   // Unpoint Git before deleting anything. If the setting fails to change its hooks stay intact.
   if (local === HOOKS_DIR) {
     const args = ["config", "--local", "--unset", "core.hooksPath", "^\\.githooks$"];
-    requireGitSuccess(args, git(root, args));
+    requireGitSuccess(args, setupGit(root, args));
   }
   if (dir !== undefined && !dir.isDirectory()) {
     return [`kept ${HOOKS_DIR}: expected a directory`];

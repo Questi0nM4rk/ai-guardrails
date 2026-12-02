@@ -149,6 +149,25 @@ The hooks and the checks call `qsm-stack` by that name, so when none is on `PATH
 - **WHEN** `install` runs by an absolute path and no `qsm-stack` is on `PATH`
 - **THEN** it SHALL print a `note` line that names `qsm-stack` and `PATH`
 
+### Requirement: Setup acts on the target directory alone
+
+Every git command of `init`, `languages`, `install`, `uninstall` and `create` SHALL run as `git -C
+<target>` with `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR` and the other
+variables that name a repository removed from its environment, so a repository the caller's
+environment names is never read or written. `hook` and `check` keep those variables, because git
+sets them for a hook on purpose.
+
+#### Scenario: A GIT_DIR of another repository is not followed
+
+- **WHEN** `install <dir>` runs with `GIT_DIR` naming another repository
+- **THEN** `core.hooksPath` SHALL be set in `<dir>` and SHALL stay unset in the other repository
+
+#### Scenario: Create makes the target's own repository
+
+- **WHEN** `create ts <dir>` runs with `GIT_DIR` and `GIT_WORK_TREE` naming another repository
+- **THEN** it SHALL exit 0, `<dir>` SHALL be the top level of its own repository, and the other
+  repository SHALL be left as it was
+
 ### Requirement: Setup writes a file only where a regular file or nothing stands
 
 Where `init`, `languages add` or `install` would write a file and a directory, a symlink or any
