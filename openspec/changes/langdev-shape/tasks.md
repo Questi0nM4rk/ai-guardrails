@@ -20,7 +20,7 @@
       "Create makes a new project in one language", "Create makes a Go project of its kinds and
       offers", "Create asks the module path and the minimum Go version", the module path and
       failed setup scenarios; `init-go.test.ts` moved to `create`.
-- [ ] 1.6 `scripts/prove.ts`, `README.md`, `CLAUDE.md`, spec Purpose paragraph: the new verbs.
+- [x] 1.6 `scripts/prove.ts`, `README.md`, `CLAUDE.md`, spec Purpose paragraph: the new verbs.
       Proof: `bun run prove` green; `bun run lint`, `typecheck`, `test`, and `qsm-stack check` on
       this repository report nothing worse.
 - [ ] 1.7 Review by a new Codex delegate; fix what holds. Proof: the re-check names no open

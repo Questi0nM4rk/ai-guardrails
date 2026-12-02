@@ -4,13 +4,9 @@ import { existsSync, readFileSync, statSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 
-const DIST = resolve(import.meta.dir, "../../dist");
-const STACK = join(DIST, "qsm-stack");
-const PATH = `${DIST}:${process.env["PATH"] ?? ""}`;
+import { run } from "./test-support.ts";
 
-function run(dir: string, command: string, ...args: string[]) {
-  return spawnSync(command, args, { cwd: dir, encoding: "utf8", env: { ...process.env, PATH } });
-}
+const STACK = resolve(import.meta.dir, "../../dist/qsm-stack");
 
 function repo() {
   const dir = sandboxDir("qsm-hooks-");

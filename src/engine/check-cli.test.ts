@@ -167,3 +167,23 @@ test("check reports a failed git listing with its command and stderr", () => {
   expect(result.stdout).toContain("git ls-files -z --cached");
   expect(result.stdout).toContain("fatal: not a git repository");
 });
+
+test("the session gate names a staged regression and warns after three holds", () => {
+  const root = repo("suppressions");
+  commit(root);
+  const started = run(root, ["session", "start", "--session", "cli-test"]);
+  expect(started.status).toBe(0);
+  stageSuppression(root);
+
+  for (const hold of [1, 2, 3]) {
+    const stopped = run(root, ["session", "stop", "--session", "cli-test"]);
+    expect(stopped.status).toBe(3);
+    expect(stopped.stdout).toContain(`hold ${hold} of 3`);
+    expect(stopped.stdout).toContain("suppressions");
+  }
+
+  const allowed = run(root, ["session", "stop", "--session", "cli-test"]);
+  expect(allowed.status).toBe(0);
+  expect(allowed.stdout).toContain("the stop was held 3 times");
+  expect(allowed.stdout).toContain("suppressions");
+});

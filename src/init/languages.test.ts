@@ -1,15 +1,13 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sandboxDir, writeIn } from "../../lib/fixtures/sandbox.ts";
 
-const CLI = resolve(import.meta.dir, "../cli.ts");
-const PATH = `${resolve(import.meta.dir, "../../dist")}:${process.env["PATH"] ?? ""}`;
+import { arrayOf, recordOf } from "../engine/json.ts";
+import { REGISTRY } from "../engine/registry.ts";
+import { run } from "./test-support.ts";
 
-function run(dir: string, command: string, ...args: string[]) {
-  return spawnSync(command, args, { cwd: dir, encoding: "utf8", env: { ...process.env, PATH } });
-}
+const CLI = resolve(import.meta.dir, "../cli.ts");
 
 function stack(dir: string, ...args: string[]) {
   return run(dir, process.execPath, CLI, ...args);
@@ -24,7 +22,17 @@ test("adding Python makes a staged Python regression worse, and removing it keep
     data: { languages: ["ts", "py"] },
   });
   const gates = join(dir, ".qsm-stack/gates.json");
-  expect(JSON.parse(readFileSync(gates, "utf8"))).toMatchObject({ languages: ["ts", "py"] });
+  const configured: unknown = JSON.parse(readFileSync(gates, "utf8"));
+  expect(configured).toMatchObject({ languages: ["ts", "py"] });
+  // This scenario measures Ruff. Other checker tools have their own integration coverage.
+  writeIn(
+    dir,
+    ".qsm-stack/gates.json",
+    JSON.stringify({
+      ...recordOf(configured),
+      off: REGISTRY.filter(({ name }) => name !== "ruff").map(({ name }) => name),
+    }),
+  );
   writeIn(dir, "main.py", "def score() -> int:\n    return 0\n");
   expect(run(dir, "git", "add", "-A").status).toBe(0);
   expect(
@@ -65,8 +73,9 @@ test("language changes require init; the registry can be listed anywhere", () =>
   const result = stack(dir, "list", "--json");
   expect(result.status).toBe(0);
   const envelope: unknown = JSON.parse(result.stdout);
-  expect(envelope).toHaveProperty("data.checkers");
-  expect(result.stdout).toMatch(
-    /"name":"golangci-lint","language":"go","points":\[[^\]]+\],"extensions":\["\.go"\],"install":"[^"]+"/,
-  );
+  const checkers = arrayOf(recordOf(recordOf(envelope)?.data)?.checkers) ?? [];
+  const go = checkers.map(recordOf).find((row) => row?.name === "golangci-lint");
+  expect(go).toMatchObject({ name: "golangci-lint", language: "go", extensions: [".go"] });
+  expect(arrayOf(go?.points)?.length).toBeGreaterThan(0);
+  expect(typeof go?.install).toBe("string");
 });

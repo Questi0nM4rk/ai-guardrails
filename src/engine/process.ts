@@ -15,8 +15,7 @@ export type Spawned = Pick<
 export const timedOut = (result: Spawned): boolean =>
   isErrno(result.error) && result.error.code === "ETIMEDOUT";
 
-// The groups still running. A hook the harness ends (SIGTERM at its timeout, SIGINT) must leave no
-// detached checker behind, and a detached group does not die with its parent.
+// Detached checker groups must be ended when their parent receives SIGTERM or SIGINT.
 const live = new Set<number>();
 let armed = false;
 

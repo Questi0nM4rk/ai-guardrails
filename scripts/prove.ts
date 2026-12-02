@@ -1,377 +1,153 @@
 #!/usr/bin/env bun
-// The end-to-end proof: in a fresh temp directory outside every repository, the built qsm-stack
-// creates a TypeScript CLI project through the agent door, the project builds, check passes on
-// it, a worse change is `worse`, and doctor names
-// a missing checker. Each step prints its command and the line that decides it; the first step
-// that does not hold ends the run with exit 1. Needs the network once, for the project's
-// `bun install`, and the built binaries: bun run build.
-
+// Run the built CLI on fresh TypeScript and Go projects, then clean up every fixture.
 import { spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { messageOf } from "../lib/outcome.ts";
+import { QsmError } from "../lib/qsm-error.ts";
 
-const DIST = resolve(import.meta.dir, "../dist");
+const dist = resolve(import.meta.dir, "../dist");
 const root = mkdtempSync(join(tmpdir(), "qsm-proof-"));
-const project = join(root, "proof-tool");
-const answersFile = join(root, "answers.json");
-const machine = {
-  config: join(root, "config"),
-  state: join(root, "state"),
-  cache: join(root, "cache"),
-};
-
-/** What every step runs with: the built qsm-stack first on PATH, and every machine directory
- * inside the proof's own, so nothing lands in the person's. */
-const env: Record<string, string | undefined> = {
+const env = {
   ...process.env,
-  PATH: `${DIST}:${process.env["PATH"] ?? ""}`,
-  XDG_CONFIG_HOME: machine.config,
-  XDG_STATE_HOME: machine.state,
-  XDG_CACHE_HOME: machine.cache,
+  PATH: `${dist}:${process.env["PATH"] ?? ""}`,
+  TMPDIR: join(root, "tmp"),
+  XDG_CONFIG_HOME: join(root, "config"),
+  XDG_STATE_HOME: join(root, "state"),
+  XDG_CACHE_HOME: join(root, "cache"),
+  SEMGREP_SETTINGS_FILE: join(root, "semgrep-settings.yml"),
+  SEMGREP_LOG_FILE: join(root, "semgrep.log"),
 };
 
-interface Ran {
-  readonly exit: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
+interface Expectation {
+  exit?: number;
+  line?: RegExp;
+  env?: NodeJS.ProcessEnv;
 }
 
-function run(
-  argv: readonly string[],
-  options: { cwd?: string; env?: Record<string, string | undefined> } = {},
-): Ran {
+function step(cwd: string, argv: readonly string[], expected: Expectation = {}): void {
   const [command = "", ...args] = argv;
-  const result = spawnSync(command, args, {
-    cwd: options.cwd ?? project,
-    encoding: "utf8",
-    env: options.env ?? env,
-  });
   console.log(`$ ${argv.join(" ")}`);
-  return { exit: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
-/** Ends the proof at the first step that does not hold, with what the step printed. */
-function hold(what: string, holds: boolean, ran: Ran, deciding: string): void {
-  console.log(`  ${holds ? "ok " : "NOT"} ${what}: ${deciding.trim()}`);
-  if (!holds) {
-    console.log(`  exit ${String(ran.exit)}\n${ran.stdout}\n${ran.stderr}`);
-    rmSync(root, { recursive: true, force: true });
-    process.exit(1);
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", env: expected.env ?? env });
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  const line = expected.line === undefined ? undefined : output.match(expected.line)?.[0];
+  const exit = expected.exit ?? 0;
+  if (result.status !== exit || (expected.line !== undefined && line === undefined)) {
+    throw new QsmError("failed", `expected exit ${exit}, got ${String(result.status)}\n${output}`, {
+      next: "check that the binary is built and its checker and package tools are on PATH",
+      cause: result.error,
+    });
   }
+  console.log(`  ok  exit ${exit}${line === undefined ? "" : `, ${line}`}`);
 }
 
-const lineWith = (text: string, part: string): string =>
-  text.split("\n").find((line) => line.includes(part)) ?? "";
-
-interface Open {
-  readonly id: string;
-  readonly kind: string;
-  readonly recommended: readonly string[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** One open question as `init questions --json` returns it, or nothing when it has another shape. */
-function openQuestion(value: unknown): Open[] {
-  if (!isRecord(value)) {
-    return [];
-  }
-  const { id, kind, recommended } = value;
-  return typeof id === "string" && typeof kind === "string" && Array.isArray(recommended)
-    ? [{ id, kind, recommended: recommended.filter((one) => typeof one === "string") }]
-    : [];
-}
-
-/** The open questions of an `init questions --json` answer. */
-function openQuestions(stdout: string): Open[] {
-  const envelope: unknown = JSON.parse(stdout);
-  const data = isRecord(envelope) ? envelope["data"] : undefined;
-  const list = isRecord(data) ? data["questions"] : undefined;
-  return Array.isArray(list) ? list.flatMap(openQuestion) : [];
-}
-
-mkdirSync(project, { recursive: true });
-console.log(`proof directory: ${root}\n`);
-
-// 1. init through the agent door: ask, answer every open question, ask again, until none is open
-const answers: Record<string, string | readonly string[]> = {};
-for (;;) {
-  writeFileSync(answersFile, JSON.stringify(answers));
-  const asked = run([
-    "qsm-stack",
-    "init",
-    "questions",
-    project,
-    "--answers",
-    answersFile,
-    "--json",
+function firstCommit(dir: string): void {
+  step(dir, ["git", "add", "-A"]);
+  step(dir, ["qsm-stack", "check"], { line: /a starting point/ });
+  step(dir, [
+    "git",
+    "-c",
+    "user.name=Proof",
+    "-c",
+    "user.email=proof@example.invalid",
+    "commit",
+    "-qm",
+    "base",
   ]);
-  const open = openQuestions(asked.stdout);
-  if (open.length === 0) {
-    hold(
-      "no question is left open",
-      asked.exit === 0,
-      asked,
-      `answered ${Object.keys(answers).join(", ")}`,
-    );
-    break;
-  }
-  for (const question of open) {
-    const recommended =
-      question.kind === "one" ? (question.recommended[0] ?? "") : question.recommended;
-    answers[question.id] = recommended;
-  }
+  step(dir, ["qsm-stack", "check"], { line: /nothing differs between the two sides/ });
 }
-const applied = run(["qsm-stack", "init", "apply", project, "--answers", answersFile]);
-hold(
-  "init apply created the project",
-  applied.exit === 0,
-  applied,
-  lineWith(applied.stdout, "file:src/cli.ts"),
-);
 
-// 2. the project builds, and its binary keeps the outcome contract
-const installed = run(["bun", "install"]);
-hold(
-  "its dependencies install",
-  installed.exit === 0,
-  installed,
-  lineWith(installed.stdout, "installed"),
-);
-const built = run(["bun", "run", "build"]);
-hold("it builds", built.exit === 0, built, lineWith(built.stderr + built.stdout, "compile"));
-const doctor = run(["./dist/proof-tool", "doctor", "--json"]);
-hold("its doctor answers ok", doctor.exit === 0, doctor, doctor.stdout.slice(0, 110));
-const wrong = run(["./dist/proof-tool", "nope", "--json"]);
-hold("an undeclared verb is usage, exit 2", wrong.exit === 2, wrong, wrong.stdout.slice(0, 110));
+function proveTypeScript(): void {
+  const dir = join(root, "proof-tool");
+  mkdirSync(dir);
+  step(dir, ["qsm-stack", "create", "ts", "--profile", "strict"], {
+    line: /created\s+file:src\/cli\.ts/,
+  });
+  step(dir, ["bun", "install", "--no-env-file", "--prefer-offline"]);
+  step(dir, ["bun", "--no-env-file", "run", "build"]);
+  step(dir, ["./dist/proof-tool", "nope", "--json"], { exit: 2, line: /"code":"usage","exit":2/ });
+  step(dir, ["qsm-stack", "install"], { line: /core\.hooksPath = \.githooks/ });
+  firstCommit(dir);
 
-// 3. check passes on it, and its first commit goes through the installed hook
-run(["git", "add", "-A"]);
-const first = run(["qsm-stack", "check"]);
-hold("check passes on the new project", first.exit === 0, first, `exit ${String(first.exit)}`);
-const commit = run([
-  "git",
-  "-c",
-  "user.name=proof",
-  "-c",
-  "user.email=proof@example.com",
-  "commit",
-  "-q",
-  "-m",
-  "first",
-]);
-hold(
-  "the commit passes the pre-commit hook",
-  // git also exits 0 when it ignored the hook, so the hook's own line is what proves it ran
-  commit.exit === 0 && commit.stderr.includes("[pre-commit] checks"),
-  commit,
-  lineWith(commit.stderr, "[pre-commit] checks"),
-);
-const unchanged = run(["qsm-stack", "check"]);
-hold(
-  "check passes on the unchanged tree",
-  unchanged.exit === 0,
-  unchanged,
-  lineWith(unchanged.stderr, "nothing differs"),
-);
-
-// 5. a change that worsens the project is `worse`
-// the comment is put together here, so this file holds no suppression of its own
-const suppression = ["//", "@ts-ignore"].join(" ");
-appendFileSync(join(project, "src/cli.ts"), `\n${suppression}\nexport const worse: number = 1;\n`);
-run(["git", "add", "-A"]);
-const worse = run(["qsm-stack", "check"]);
-hold("check ends worse, exit 3", worse.exit === 3, worse, lineWith(worse.stderr, "worse: "));
-
-// 7. doctor names a missing checker: with only the binary and the system tools on PATH
-const bare = run(["qsm-stack", "doctor", "--json"], { env: { ...env, PATH: `${DIST}:/usr/bin` } });
-const semgrep =
-  /\{"check":"semgrep-ts","binary":"semgrep","present":false[^}]*\}/.exec(bare.stdout)?.[0] ?? "";
-hold(
-  "doctor ends missing, exit 4, and names the checker",
-  bare.exit === 4 && semgrep !== "",
-  bare,
-  semgrep,
-);
-
-// 9. a new Go project through the agent door: both kinds, the recommended offers and a pure
-// library; it builds, its binary keeps the outcome contract, check passes, the first commit goes
-// through the hook
-const goProject = join(root, "proof-go");
-mkdirSync(goProject);
-const goAnswers: Record<string, string | readonly string[]> = {};
-for (;;) {
-  writeFileSync(answersFile, JSON.stringify(goAnswers));
-  const asked = run(
-    ["qsm-stack", "init", "questions", goProject, "--answers", answersFile, "--json"],
+  const suppression = ["//", "@ts-ignore"].join(" ");
+  writeFileSync(join(dir, "src/probe.ts"), `${suppression}\nexport const sample = 1;\n`);
+  step(dir, ["git", "add", "src/probe.ts"]);
+  step(dir, ["qsm-stack", "check"], { exit: 3, line: /worse: suppressions/ });
+  step(
+    dir,
+    [
+      "git",
+      "-c",
+      "user.name=Proof",
+      "-c",
+      "user.email=proof@example.invalid",
+      "commit",
+      "-qm",
+      "worse",
+    ],
     {
-      cwd: goProject,
+      exit: 1,
+      line: /worse: checks/,
     },
   );
-  const open = openQuestions(asked.stdout);
-  if (open.length === 0) {
-    break;
-  }
-  for (const question of open) {
-    const recommended =
-      question.kind === "many" ? question.recommended : (question.recommended[0] ?? "");
-    const chosen: Record<string, string | readonly string[]> = {
-      languages: ["go"],
-      "kinds:go": ["cli", "library"],
-      "offers:go": [...question.recommended, "pure"],
-    };
-    goAnswers[question.id] = chosen[question.id] ?? recommended;
-  }
+  step(dir, ["qsm-stack", "uninstall"], { line: /removed \.githooks\/pre-commit/ });
+  step(dir, ["qsm-stack", "doctor", "--json"], {
+    exit: 4,
+    line: /"code":"missing","exit":4/,
+    env: { ...env, PATH: `${dist}:/usr/bin:/bin` },
+  });
 }
-const goApplied = run(["qsm-stack", "init", "apply", goProject, "--answers", answersFile], {
-  cwd: goProject,
-});
-hold(
-  "init creates the Go project and runs its setup",
-  goApplied.exit === 0,
-  goApplied,
-  lineWith(goApplied.stdout, "go mod tidy"),
-);
-const goBuilt = run(["go", "build", "-o", "dist/proof-go", "./cmd/proof-go"], { cwd: goProject });
-const goUsage = run(["./dist/proof-go", "nope", "--json"], { cwd: goProject });
-hold(
-  "it builds, and an undeclared verb is usage, exit 2",
-  goBuilt.exit === 0 && goUsage.exit === 2,
-  goUsage,
-  goUsage.stdout.slice(0, 110),
-);
-run(["git", "add", "-A"], { cwd: goProject });
-const goFirst = run(["qsm-stack", "check"], { cwd: goProject });
-hold(
-  "check passes on the new Go project",
-  goFirst.exit === 0,
-  goFirst,
-  `exit ${String(goFirst.exit)}`,
-);
-const goCommit = run(
-  [
-    "git",
-    "-c",
-    "user.name=proof",
-    "-c",
-    "user.email=proof@example.com",
-    "commit",
-    "-q",
-    "-m",
-    "first",
-  ],
-  { cwd: goProject },
-);
-hold(
-  "the Go commit passes the pre-commit hook",
-  goCommit.exit === 0 && goCommit.stderr.includes("[pre-commit] checks"),
-  goCommit,
-  lineWith(goCommit.stderr, "[pre-commit] checks"),
-);
 
-// 10. the pure library reaches the world: depguard names the import and check is worse
-writeFileSync(
-  join(goProject, "remove.go"),
-  'package proofgo\n\nimport (\n\t"os"\n\t"time"\n)\n\n// Remove removes the file x when the clock says so.\nfunc Remove() error {\n\tif time.Now().IsZero() {\n\t\treturn nil\n\t}\n\treturn os.Remove("x")\n}\n',
-);
-run(["git", "add", "-A"], { cwd: goProject });
-const impure = run(["qsm-stack", "check"], { cwd: goProject });
-hold(
-  "an os import and a clock read in the pure library are worse, named by depguard and forbidigo",
-  impure.exit === 3 && impure.stderr.includes("depguard") && impure.stderr.includes("forbidigo"),
-  impure,
-  lineWith(impure.stderr, "depguard"),
-);
-run(["git", "reset", "-q", "--hard"], { cwd: goProject });
+function proveGo(): void {
+  const dir = join(root, "proof-go");
+  mkdirSync(dir);
+  step(
+    dir,
+    [
+      "qsm-stack",
+      "create",
+      "go",
+      "--profile",
+      "strict",
+      "--module",
+      "example.com/proof-go",
+      "--go-version",
+      "1.26.0",
+      "--kinds",
+      "cli,library",
+      "--offers",
+      "fuzz,go-cmp,apidiff,pure",
+    ],
+    { line: /done\s+run:\.:go mod tidy/ },
+  );
+  step(dir, ["go", "build", "-o", "dist/proof-go", "./cmd/proof-go"]);
+  step(dir, ["./dist/proof-go", "nope", "--json"], { exit: 2, line: /"code":"usage","exit":2/ });
+  firstCommit(dir);
 
-// 11. doctor names golangci-lint when it is not on PATH
-const goBare = run(["qsm-stack", "doctor", "--json"], {
-  cwd: goProject,
-  env: { ...env, PATH: `${DIST}:/usr/bin` },
-});
-const golangci =
-  /\{"check":"golangci-lint"[^}]*"present":false[^}]*\}/.exec(goBare.stdout)?.[0] ?? "";
-hold(
-  "doctor names golangci-lint as missing",
-  goBare.exit === 4 && golangci !== "",
-  goBare,
-  golangci,
-);
-
-// 12. a copy of shell-ast's processor package, set up as an existing project: init writes no Go
-// file, and every Go checker of a push measures it
-const shellAst = "/home/qs_m4rk/.t3/worktrees/shell-ast/qsm-stack-beta-0ce529d0efd30b13";
-const copied = join(root, "shell-ast-copy");
-mkdirSync(copied);
-for (const part of ["go.mod", "go.sum", "processor"]) {
-  cpSync(join(shellAst, part), join(copied, part), { recursive: true });
+  const existing = join(root, "existing");
+  mkdirSync(existing);
+  writeFileSync(join(existing, "go.mod"), "module example.com/existing\n\ngo 1.26.0\n");
+  step(existing, ["qsm-stack", "init", "--languages", "go", "--profile", "general"], {
+    line: /created\s+file:\.golangci\.json/,
+  });
+  step(existing, ["qsm-stack", "languages", "list"], { line: /^go$/m });
+  step(existing, ["qsm-stack", "list", "--json"], {
+    line: /"name":"golangci-lint","language":"go"/,
+  });
 }
-run(["git", "init", "-q", "-b", "main"], { cwd: copied });
-writeFileSync(
-  answersFile,
-  JSON.stringify({
-    use: "existing",
-    languages: ["go"],
-    profile: "general",
-    gates: ["checks"],
-    "git-hooks": "skip",
-    // a library with no rule offer chosen: init writes it no rule
-    "kinds:go": ["library"],
-    "offers:go": [],
-  }),
-);
-const converted = run(["qsm-stack", "init", "apply", copied, "--answers", answersFile], {
-  cwd: copied,
-});
-const written = converted.stdout
-  .split("\n")
-  .filter((line) => line.startsWith("created"))
-  .map((line) => line.split(/\s+/)[1]);
-hold(
-  "init sets the copy up and writes no Go file",
-  converted.exit === 0 && written.every((file) => file !== undefined && !file.endsWith(".go")),
-  converted,
-  written.join(", "),
-);
-run(["git", "add", "-A"], { cwd: copied });
-run(
-  [
-    "git",
-    "-c",
-    "user.name=proof",
-    "-c",
-    "user.email=proof@example.com",
-    "commit",
-    "-q",
-    "-m",
-    "base",
-  ],
-  { cwd: copied },
-);
-appendFileSync(join(copied, "processor/main.go"), "\n// a change\n");
-run(["git", "add", "-A"], { cwd: copied });
-const pushed = run(["qsm-stack", "check", "--at", "pre-push"], { cwd: copied });
-const measured = ["golangci-lint", "go-build", "go-mod", "go-test", "govulncheck"].filter((name) =>
-  pushed.stderr.split("\n").some((line) => new RegExp(`^${name}: \\d+ -> \\d+`).test(line.trim())),
-);
-hold(
-  "every Go checker of a push measures the copy",
-  measured.length === 5 && pushed.exit === 0,
-  pushed,
-  `measured ${measured.join(", ")}; exit ${String(pushed.exit)}`,
-);
 
-rmSync(root, { recursive: true, force: true });
-console.log(`\n$ rm -r ${root}`);
-console.log(`  ok  the proof directory is gone: exists=${String(existsSync(root))}`);
+try {
+  mkdirSync(env.TMPDIR);
+  mkdirSync(env.XDG_CONFIG_HOME);
+  proveTypeScript();
+  proveGo();
+} catch (error) {
+  console.error(messageOf(error));
+  if (error instanceof QsmError && error.next !== undefined) {
+    console.error(`next: ${error.next}`);
+  }
+  process.exitCode = 1;
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

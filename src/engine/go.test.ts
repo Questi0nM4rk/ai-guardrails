@@ -70,12 +70,12 @@ test("init leaves an existing module's Go files alone, and a new lint finding is
   writeIn(dir, "main.go", MAIN.replace("\treturn 0", '\tos.Remove("x")\n\treturn 0'));
   sh(dir, ["git", "add", "-A"]);
 
-  const check = sh(dir, [process.execPath, CLI, "check"]);
+  const check = sh(dir, [process.execPath, CLI, "check", "--json"]);
 
   expect(readFileSync(join(dir, "go.mod"), "utf8")).toBe("module example.com/demo\n\ngo 1.27\n");
   expect(gitStatus.stdout).toBe("");
   expect(check.exit).toBe(3);
-  expect(`${check.stdout}${check.stderr}`).toContain("golangci-lint");
+  expect(check.stdout).toContain("golangci-lint");
   expect(check.stdout).toContain("errcheck");
 }, 120_000);
 

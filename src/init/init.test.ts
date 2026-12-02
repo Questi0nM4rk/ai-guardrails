@@ -120,3 +120,19 @@ test("a symlink above a config refuses the entire init", () => {
   expect(readdirSync(dir)).toEqual([".qsm-stack"]);
   expect(readdirSync(other)).toEqual([]);
 });
+
+test("the terminal can replace a config, and no-input never opens that prompt", () => {
+  const dir = sandboxDir("qsm-init-");
+  writeIn(dir, ".oxlintrc.json", "{}\n");
+  const args = ["--languages", "ts", "--profile", "general", "--target", "node", "--frames"];
+
+  const kept = init(dir, [...args, "--no-input"], "j\r");
+  expect(kept.status).toBe(0);
+  expect(kept.stdout).not.toContain("What happens to it?");
+  expect(readFileSync(join(dir, ".oxlintrc.json"), "utf8")).toBe("{}\n");
+
+  const replaced = init(dir, args, "j\r");
+  expect(replaced.status).toBe(0);
+  expect(replaced.stdout).toContain("What happens to it?");
+  expect(readFileSync(join(dir, ".oxlintrc.json"), "utf8")).toContain("qsm-stack profile: general");
+});
