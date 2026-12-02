@@ -9,14 +9,8 @@ import { setupGit } from "../engine/gitref.ts";
 import { goVersion } from "./inspect.ts";
 import { apply } from "./apply.ts";
 import { plan } from "./plan.ts";
-import {
-  type Choice,
-  offersFor,
-  type Project,
-  STACK_LANGUAGES,
-  STACKS,
-  type Stack,
-} from "./stacks.ts";
+import { STACK_LANGUAGES, stackOf } from "../engine/registry.ts";
+import { type Choice, offersFor, type Project, type Stack } from "./stacks.ts";
 import {
   type Ask,
   CANCELLED,
@@ -162,7 +156,7 @@ async function stackChoices(
 const create: Handler = async (call) => {
   const value = required(optionalString(call, "language"), "language");
   const language = choice(value, "create a project in one language", STACK_LANGUAGES);
-  const stack = STACKS[language];
+  const stack = stackOf(language);
   if (!stack.asksModule && optionalString(call, "module") !== undefined) {
     throw new QsmError("usage", "--module applies to Go projects");
   }

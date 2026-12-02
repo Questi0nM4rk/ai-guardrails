@@ -3,9 +3,9 @@
 // when create runs, and go.mod and tools/go.mod pin what it resolved. Each file is written in the
 // form gofumpt keeps, so a fresh project has no formatting finding.
 
-import { addProfileRules, type WantedFile } from "./files.ts";
+import { addProfileRules, type WantedFile } from "../../init/files.ts";
+import type { Command, Offer, Project, Stack } from "../../init/stacks.ts";
 import { GO_KIT } from "./kit-data.ts";
-import type { Command, Offer, Project, Stack } from "./stacks.ts";
 
 /** The oldest Go whose toolchain builds every file create writes: the bench offer's b.Loop and the
  * `tool` lines of tools/go.mod need Go 1.24 (measured with go vet at go lines 1.21 to 1.26: 1.21 to

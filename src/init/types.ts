@@ -1,7 +1,7 @@
 import type { GatesConfig } from "../engine/config.ts";
 import type { Language } from "../engine/registry.ts";
 
-import type { Project, StackLanguage } from "./stacks.ts";
+import type { Project } from "./stacks.ts";
 
 export interface Choices {
   readonly languages: readonly Language[];
@@ -9,7 +9,7 @@ export interface Choices {
   /** gates.json as recorded, for `languages add|remove`: every field is written back as it was,
    * in its place, except `languages` */
   readonly recorded?: Readonly<Record<string, unknown>>;
-  readonly project?: { readonly language: StackLanguage; readonly value: Project };
+  readonly project?: { readonly language: Language; readonly value: Project };
   readonly replace: ReadonlySet<string>;
 }
 

@@ -1,11 +1,9 @@
-// The languages create supports, one entry each. An entry says what a project of
-// it can be (its kinds), what a person may add (its offers), the files it writes, and
-// the commands that finish the setup. A new language is one entry; a new kind or offer is a few
-// lines inside one entry and touches nothing else.
+// What a stack is: the part of a language module `create` makes a project from. A stack says what
+// a project of it can be (its kinds), what a person may add (its offers), the files it writes, and
+// the commands that finish the setup. A new kind or offer is a few lines inside one stack and
+// touches nothing else.
 
 import type { WantedFile } from "./files.ts";
-import { TS_STACK } from "./project.ts";
-import { GO_STACK } from "./stack-go.ts";
 
 export interface Choice {
   readonly id: string;
@@ -55,14 +53,6 @@ export interface Stack {
   readonly setup: (project: Project) => Command[];
   readonly offerCommands?: (project: Project) => string[];
 }
-
-export const STACKS = { go: GO_STACK, ts: TS_STACK };
-export type StackLanguage = keyof typeof STACKS;
-function isStackLanguage(name: string): name is StackLanguage {
-  return Object.hasOwn(STACKS, name);
-}
-
-export const STACK_LANGUAGES = Object.keys(STACKS).filter(isStackLanguage);
 
 /** The offers that apply to the chosen kinds. */
 export function offersFor(stack: Stack, kinds: readonly string[]): Offer[] {

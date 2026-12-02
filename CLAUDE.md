@@ -29,7 +29,7 @@ PATH="$PWD/dist:$PATH" qsm-stack check   # this repository against its own check
 | `lib/` | the shared kit: outcome, error, argument parser, manifest, paths, cleanup. `create ts` injects these files into a project, which then owns its copy |
 | `src/cli.ts` | the verbs |
 | `src/engine/` | the comparison: registry of checkers, the two tree sides, the result store, the gates |
-| `src/languages/` | one directory per language: its detection, checkers with their parsers, fixers and `profiles/<profile>/`, the configs `init` and `create` write; `index.ts` is the one list the engine reads, and `bun run build` embeds the profiles |
+| `src/languages/` | one directory per language: its detection, checkers with their parsers, fixers, `profiles/<profile>/`, the configs `init` and `create` write, and for `ts` and `go` the stack `create` makes a project from; `index.ts` is the one list the engine reads, and `bun run build` embeds the profiles |
 | `openspec/` | the specification |
 
 ## Rules

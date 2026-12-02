@@ -10,7 +10,7 @@
       baseline; `bun test` green.
 - [x] 1.3 Profiles move into the modules; the generator reads the new paths. Proof: the embedded
       keys and bytes equal the baseline; `init` in a temp directory writes the same files.
-- [ ] 1.4 The `ts` and `go` stacks move into their modules. Proof: the `create` tests green.
+- [x] 1.4 The `ts` and `go` stacks move into their modules. Proof: the `create` tests green.
 - [ ] 1.5 `Install` as data and `doctor --install`. Proof: the scenarios of "Doctor installs the
       missing checkers after a yes" with a test double on `PATH` for `uv`.
 - [ ] 1.6 Lint, typecheck, test, `prove`, `qsm-stack check` on this repository; a review by a new

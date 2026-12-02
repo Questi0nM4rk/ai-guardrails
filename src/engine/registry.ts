@@ -1,6 +1,8 @@
 // The check registry: every language module's checkers, read from the one list in
 // src/languages/index.ts, each with the language it belongs to.
 
+import { QsmError } from "../../lib/qsm-error.ts";
+import type { Stack } from "../init/stacks.ts";
 import { MODULES } from "../languages/index.ts";
 import type { Checker, Fixer, LanguageModule, Point } from "./checker.ts";
 
@@ -68,3 +70,22 @@ export const REGISTRY: readonly CheckSpec[] = LANGUAGE_MODULES.flatMap((module) 
 
 /** Every fixer, in the list's order, each beside the checker it names. */
 export const FIXERS: readonly Fixer[] = LANGUAGE_MODULES.flatMap((module) => module.fixers);
+
+/** The languages `create` makes a project in: those whose module has a stack, by name. */
+export const STACK_LANGUAGES: readonly Language[] = LANGUAGE_MODULES.filter(
+  (module) => module.stack !== undefined,
+)
+  .map((module) => module.name)
+  .toSorted();
+
+/** The stack `create` makes a `language` project from. */
+export function stackOf(language: Language): Stack {
+  const stack = LANGUAGE_MODULES.find((module) => module.name === language)?.stack;
+  if (stack === undefined) {
+    throw new QsmError(
+      "usage",
+      `create makes no ${language} project; choose one of ${STACK_LANGUAGES.join(", ")}`,
+    );
+  }
+  return stack;
+}

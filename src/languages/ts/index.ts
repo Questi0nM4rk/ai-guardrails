@@ -13,6 +13,7 @@ import {
   type LanguageModule,
 } from "../../engine/checker.ts";
 import { countFileList, countSemgrep } from "../../engine/findings.ts";
+import { TS_STACK } from "./stack.ts";
 import { countOxlint, countTsc, countKnip, countDepcruise, countJscpd } from "./parsers.ts";
 
 /** What a TypeScript project's whole-program tools resolve through. */
@@ -171,4 +172,5 @@ export const ts: LanguageModule<"ts"> = {
     tool("oxlint", /\.(tsx?|jsx?|mjs|cjs)$/, ["oxlint", "--fix"]),
     tool("oxfmt", /\.(tsx?|jsx?|mjs|cjs|jsonc?)$/, ["oxfmt"]),
   ],
+  stack: TS_STACK,
 };

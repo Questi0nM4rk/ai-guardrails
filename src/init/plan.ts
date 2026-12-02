@@ -2,8 +2,8 @@ import { QsmError } from "../../lib/qsm-error.ts";
 import { GATES_FILE, type GatesConfig, gatesConfigText } from "../engine/config.ts";
 import { jsonFileText } from "../engine/json.ts";
 import { profileFiles } from "../engine/profiles.ts";
+import { stackOf } from "../engine/registry.ts";
 import { regularFile, type WantedFile } from "./files.ts";
-import { STACKS } from "./stacks.ts";
 import type { Action, Choices } from "./types.ts";
 
 function fileAction(dir: string, file: WantedFile, replace: ReadonlySet<string>): Action {
@@ -25,7 +25,7 @@ function setupActions(choices: Choices, after: string): Action[] {
     return [];
   }
   const actions: Action[] = [];
-  for (const command of STACKS[created.language].setup(created.value)) {
+  for (const command of stackOf(created.language).setup(created.value)) {
     const id = `run:${command.cwd}:${command.argv.join(" ")}`;
     actions.push({ ...command, id, kind: "run", dependsOn: [actions.at(-1)?.id ?? after] });
   }
@@ -51,7 +51,7 @@ export function plan(dir: string, choices: Choices): Action[] {
   ).map(({ file, content }) => ({ path: file, content }));
   const project = choices.project;
   const files =
-    project === undefined ? checks : STACKS[project.language].files(project.value, checks);
+    project === undefined ? checks : stackOf(project.language).files(project.value, checks);
   const actions = files.map((file) => fileAction(dir, file, choices.replace));
   const gates = fileAction(
     dir,

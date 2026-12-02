@@ -1,9 +1,9 @@
 // The TypeScript stack: a new CLI project, the smallest tool that keeps the contracts. Each file
 // is written in the form the formatter keeps, so a fresh project has no formatting finding.
 
-import type { WantedFile } from "./files.ts";
+import type { WantedFile } from "../../init/files.ts";
+import type { Stack } from "../../init/stacks.ts";
 import { KIT_DATA } from "./kit-data.ts";
-import type { Stack } from "./stacks.ts";
 
 const PACKAGE = (name: string): string => `{
   "name": "${name}",

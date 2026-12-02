@@ -3,6 +3,7 @@
 
 import { availableParallelism } from "node:os";
 import { basename } from "node:path";
+import type { Stack } from "../init/stacks.ts";
 import { countNonZeroExits, countShellMetrics, semgrepFailure, type Tally } from "./findings.ts";
 import { spawnAsync } from "./process.ts";
 
@@ -190,7 +191,8 @@ export function tool(check: string, extensions: RegExp, command: readonly string
   };
 }
 
-/** One language: what marks a tree as holding it, its checkers and its fixers. */
+/** One language: what marks a tree as holding it, its checkers and its fixers, and, for a language
+ * `create` makes projects in, its stack. */
 export interface LanguageModule<Name extends string = string> {
   readonly name: Name;
   /** What people type for the language; `languages add` and `--lang` both
@@ -207,6 +209,7 @@ export interface LanguageModule<Name extends string = string> {
   readonly configless?: true;
   readonly checkers: readonly Checker[];
   readonly fixers: readonly Fixer[];
+  readonly stack?: Stack;
 }
 
 const SHELLMETRICS = { ccn: 10 };

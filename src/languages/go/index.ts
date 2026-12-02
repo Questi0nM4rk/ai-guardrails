@@ -10,6 +10,7 @@ import {
   type LanguageModule,
   type ReadFile,
 } from "../../engine/checker.ts";
+import { GO_STACK } from "./stack.ts";
 import {
   countGolangci,
   countGoBuild,
@@ -178,4 +179,5 @@ export const go: LanguageModule<"go"> = {
     // the formatters the project's .golangci.json names, gofumpt or gofmt, and goimports
     tool("golangci-lint", /\.go$/, ["golangci-lint", "fmt"]),
   ],
+  stack: GO_STACK,
 };
