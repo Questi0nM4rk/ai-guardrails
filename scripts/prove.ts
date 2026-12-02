@@ -64,6 +64,8 @@ function proveTypeScript(): void {
   step(dir, ["qsm-stack", "create", "ts", "--profile", "strict"], {
     line: /created\s+file:src\/cli\.ts/,
   });
+  // the suppressions checker below is multi's, which runs only when picked
+  step(dir, ["qsm-stack", "languages", "add", "multi"], { line: /replaced\s+file:\.qsm-stack/ });
   step(dir, ["bun", "install", "--no-env-file", "--prefer-offline"]);
   step(dir, ["bun", "--no-env-file", "run", "build"]);
   step(dir, ["./dist/proof-tool", "nope", "--json"], { exit: 2, line: /"code":"usage","exit":2/ });
