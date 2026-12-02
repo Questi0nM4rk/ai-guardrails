@@ -5,7 +5,7 @@
   "license": "MPL-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Questi0nM4rk/ai-guardrails.git"
+    "url": "git+https://github.com/qsmark-labs/qsm-stack.git"
   },
   "bin": {
     "qsm-stack": "./dist/qsm-stack"
