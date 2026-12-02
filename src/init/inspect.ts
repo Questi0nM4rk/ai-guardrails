@@ -73,7 +73,19 @@ export function inspect(target: string): RepoFacts {
   const existing = (path: string): string | undefined => {
     if (!read.has(path)) {
       const file = join(dir, path);
-      // never followed: a write through a symlink would land outside the project
+      // never followed, the directories above it included: a write through a symlink would land
+      // outside the project
+      const parts = path.split("/");
+      for (let at = 1; at < parts.length; at += 1) {
+        const above = parts.slice(0, at).join("/");
+        const step = lstatSync(join(dir, above), { throwIfNoEntry: false });
+        if (step !== undefined && !step.isDirectory()) {
+          throw new QsmError(
+            "usage",
+            `${above}: init writes ${path} under it, and ${step.isSymbolicLink() ? "a symlink" : "no directory"} stands there; move it, then run init again`,
+          );
+        }
+      }
       const entry = lstatSync(file, { throwIfNoEntry: false });
       if (entry !== undefined && !entry.isFile()) {
         const what = entry.isDirectory()

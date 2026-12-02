@@ -48,7 +48,8 @@ function useQuestion(repo: RepoFacts): Question {
       {
         id: "existing",
         label: "An existing project",
-        reason: "adds the kit, the configs and the gates, and leaves its own sources alone",
+        reason:
+          "adds the configs of the languages picked and the gates, and leaves its own sources alone",
       },
     ],
     recommended: [repo.sources === 0 ? "new" : "existing"],

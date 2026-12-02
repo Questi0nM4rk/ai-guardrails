@@ -46,9 +46,9 @@ qsm-stack check --against main       # the staged content against another commit
 ```
 
 `init` creates a new TypeScript or Go project, or sets up an existing one, with the parts the
-person picks: the shared kit, the configs of the chosen languages and profile, the gate selection,
-and the git hooks. Everything it writes is the project's from then on. An existing file that
-differs is a question: keep, replace, or merge.
+person picks: a new project's kit and files, the configs of the chosen languages and profile, the
+gate selection, and the git hooks. An existing project gets no kit. Everything it writes is the
+project's from then on. An existing file that differs is a question: keep, replace, or merge.
 
 The git hooks are files of the project, `.githooks/pre-commit` and `.githooks/pre-push`, committed
 with it. git runs them once per clone after `git config core.hooksPath .githooks`, which `init`

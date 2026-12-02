@@ -47,7 +47,7 @@
         ]
       },
       "qsm-stack init apply": {
-        "description": "Carry out the answers file: write the kit, the configs and the gates, one result per action (exit 2 names every question without an answer)",
+        "description": "Carry out the answers file: write what the answers chose, the configs and the gates, one result per action (exit 2 names every question without an answer)",
         "args": [
           {
             "name": "dir",

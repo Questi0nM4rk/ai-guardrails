@@ -829,8 +829,14 @@ wiring. A language picked for checking SHALL never bring a kit or a project file
 ### Requirement: Init writes a file only where no other kind of entry stands
 
 Where `init` would write a file and a directory, a symlink or any entry that is no regular file
-stands, `init questions` and `init apply` SHALL end `usage` naming the path, before anything is
-written.
+stands, or a symlink or a file stands at a directory above it, `init questions` and `init apply`
+SHALL end `usage` naming the path, before anything is written.
+
+#### Scenario: A symlinked directory above a written path stops init
+
+- **WHEN** `.qsm-stack` is a symlink to another project's directory and `init apply` would write
+  `.qsm-stack/gates.json`
+- **THEN** it SHALL exit 2, name `.qsm-stack`, and write nothing in either project
 
 #### Scenario: A symlink at a written path stops init
 
