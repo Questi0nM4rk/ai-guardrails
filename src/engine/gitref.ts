@@ -84,6 +84,29 @@ export function git(
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
+/** Git commands whose nonzero exit means the requested operation failed. */
+export function requireGitSuccess(args: readonly string[], result: GitRun): string {
+  if (result.status !== 0) {
+    const stderr = result.stderr.trim();
+    throw new QsmError(
+      "failed",
+      `git ${args.join(" ")} failed${stderr === "" ? "" : `: ${stderr}`}`,
+      {
+        next: "fix the git error and run again",
+      },
+    );
+  }
+  return result.stdout;
+}
+
+/** A successful Git listing, with NUL separators so filenames can contain whitespace. */
+export function gitPaths(root: string, args: readonly string[], input?: string): string[] {
+  const result = git(root, args, input === undefined ? {} : { input });
+  return requireGitSuccess(args, result)
+    .split("\0")
+    .filter((path) => path.length > 0);
+}
+
 /** `ref` as a commit id, or null when it names none (including "no commits
  * yet", which is not an error — a fresh repository has no HEAD). */
 export function resolveRef(root: string, ref: string): Sha | null {

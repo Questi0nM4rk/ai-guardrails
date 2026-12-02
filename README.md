@@ -77,6 +77,4 @@ Every verb takes `--json` and prints one line:
 - There is no suppression syntax. A comment that silences a checker is itself counted by the
   `suppressions` checker, and a file's count cannot grow.
 - A tree with no commit yet is a starting point: it is reported and never `worse`.
-- Choosing a harness in `init` writes the guard rule file and its build into the project. The
-  registration of the built guard in the harness is not written yet.
 - The process cleanup and the test preload read `/proc`: Linux only for now.

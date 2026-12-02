@@ -1,22 +1,16 @@
 // Every checker compares a reference tree against the tree being shipped, and passes only when the
 // second is no worse.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  generatedPaths,
-  gitPaths,
-  languageEnabled,
-  matchingFiles,
-  pathsWithAttr,
-} from "./config.ts";
+import { languageEnabled, matchingFiles, pathsWithAttr } from "./config.ts";
 import { describeSets, givenSet, type SetSize } from "./file-sets.ts";
 import type { Finding, Tally } from "./findings.ts";
 import { say } from "../../lib/fs.ts";
 import { onPath } from "../../lib/outcome.ts";
 import { isErrno } from "./errors.ts";
-import { git, type Sha, scratchEnv, type TreeSide } from "./gitref.ts";
+import { git, gitPaths, type Sha, scratchEnv, type TreeSide } from "./gitref.ts";
 import { hasScaffoldedConfig } from "./profiles.ts";
 import { type Spawned, spawnAsync, timedOut } from "./process.ts";
 import { recordRun, type Timing } from "./timings.ts";
@@ -35,6 +29,7 @@ import {
 } from "./registry.ts";
 import {
   configHash,
+  configPaths,
   contentHash,
   describeStore,
   type Keying,
@@ -55,12 +50,6 @@ import { withCommitTree, withIndexTree, withScratchDir } from "./tree.ts";
 
 const REPORT_SCRATCH_PREFIX = "qsm-stack-report-";
 
-/** Every file the index holds: only what is staged is on its way into a commit. Empty when git
- * could not answer. */
-function indexPaths(root: string): string[] {
-  return gitPaths(root, ["ls-files", "-z", "--cached"]) ?? [];
-}
-
 /** What a checker is handed to score: a directory holding a whole tree and
  * the paths under it a checker may cover. */
 interface Side {
@@ -73,20 +62,18 @@ interface Side {
  * node_modules/ or dist/ must never enter a score just because it sits on
  * disk), or a scratch copy of a commit. Either way removed once `fn`
  * settles. */
-function withSide<T>(root: string, side: TreeSide, fn: (side: Side) => Promise<T>): Promise<T> {
-  const files = sidePaths(root, side);
-  if (files === null) {
-    throw new Error(
-      `git could not list the tree at ${side.kind === "index" ? "the index" : side.sha}`,
-    );
-  }
+function withSide<T>(
+  root: string,
+  side: TreeSide,
+  files: readonly string[],
+  fn: (side: Side) => Promise<T>,
+): Promise<T> {
   if (side.kind === "index") {
     return withIndexTree(root, (dir) => fn({ root: dir, files }));
   }
   return withCommitTree(root, side.sha, (dir) => fn({ root: dir, files }));
 }
 
-/** Every path the tree of `side` holds, or null when git could not list it. */
 /** The reader of the side a run judges: a staged or a pushed go.mod decides, not the checkout's. */
 function sideReader(root: string, side: TreeSide): ReadFile {
   const at = side.kind === "index" ? ":" : `${side.sha}:`;
@@ -97,19 +84,10 @@ function sideReader(root: string, side: TreeSide): ReadFile {
   };
 }
 
-/** The reader of the checkout itself, for a check of one file in place. */
-function fileReader(root: string): ReadFile {
-  return (path) => {
-    const file = join(root, path);
-    return statSync(file, { throwIfNoEntry: false })?.isFile() === true
-      ? readFileSync(file, "utf8")
-      : null;
-  };
-}
-
-function sidePaths(root: string, side: TreeSide): string[] | null {
+/** Every path the tree holds. */
+function sidePaths(root: string, side: TreeSide): string[] {
   return side.kind === "index"
-    ? indexPaths(root)
+    ? gitPaths(root, ["ls-files", "-z", "--cached"])
     : gitPaths(root, ["ls-tree", "-r", "-z", "--name-only", side.sha]);
 }
 
@@ -560,8 +538,7 @@ export function headline(verdict: Verdict): string {
 
 /** The files of `side` that are in `set` and of a type `spec` covers. */
 function narrow(side: Side, spec: CheckSpec, set: ReadonlySet<string>): Side {
-  // an absolute checker judges the whole tree, whatever set the run was given
-  const scoped = spec.absolute === true ? side.files : side.files.filter((f) => set.has(f));
+  const scoped = side.files.filter((f) => set.has(f));
   return { root: side.root, files: matchingFiles(side.root, scoped, spec.extensions, spec.names) };
 }
 
@@ -692,37 +669,19 @@ function compared(
   };
 }
 
-/**
- * The paths a comparison may score: a path marked `export-ignore` is a generated file, left out
- * of every checker's set, the safety checkers' too; it stays on disk for what imports it.
- */
-function scoredPaths(root: string, paths: readonly string[]): string[] {
-  if (paths.length === 0) {
-    return [];
-  }
-  const ignored = pathsWithAttr(root, "export-ignore", ["set"], paths);
-  return paths.filter((path) => !ignored.has(path));
-}
-
-function changedBetween(root: string, beforeRef: Sha, after: TreeSide): string[] | null {
+function changedBetween(root: string, beforeRef: Sha, after: TreeSide): string[] {
   const range = diffRange(beforeRef, after);
   // --no-renames: a moved file is in the set under both names.
   // Against the index, git diff lists every staged file that differs from the commit; an unstaged
   // change and an untracked file are not measured.
   const changed = gitPaths(root, ["diff", "--name-only", "-z", "--no-renames", ...range]);
-  if (changed === null) {
-    return null;
-  }
-  return scoredPaths(root, [...new Set(changed)].toSorted());
+  return [...new Set(changed)].toSorted();
 }
 
 function renamedBetween(root: string, beforeRef: Sha, after: TreeSide): Renames {
   const range = diffRange(beforeRef, after);
   const fields = gitPaths(root, ["diff", "--name-status", "-z", "-M", ...range]);
   const renames = new Map<string, string>();
-  if (fields === null) {
-    return renames;
-  }
   for (let i = 0; i < fields.length;) {
     const status = fields[i] ?? "";
     if (/^[RC]\d*$/.test(status)) {
@@ -772,11 +731,11 @@ function applicability(
   read: ReadFile,
   spec: CheckSpec,
   changed: readonly string[],
-  scope: { at: Point; languages: readonly Language[] | undefined },
+  scope: SelectionScope,
 ): Applicable | null {
   const covered = matchingFiles(root, changed, spec.extensions, spec.names).length;
   // an absolute checker judges the whole tree, so a change it does not cover still runs it
-  if (covered === 0 && spec.absolute !== true) {
+  if (covered === 0 && spec.absolute !== true && !scope.configChanged.has(spec.name)) {
     return null;
   }
   if (!selectedAt(spec, scope.at)) {
@@ -859,21 +818,15 @@ async function probeAll(
   return new Map(probes);
 }
 
-/**
- * The paths a comparison scores: every path the tree holds when there is no previous commit to diff
- * against, or else whatever changed between the two sides.
- */
-function resolveChanged(root: string, beforeRef: Sha | null, after: TreeSide): string[] {
-  if (beforeRef === null) {
-    // the shipped side's own files: a pushed commit may hold files the checkout does not
-    return sidePaths(root, after) ?? [];
-  }
-  return changedBetween(root, beforeRef, after) ?? [];
-}
-
 interface Selection {
   selected: CheckSpec[];
   skipVerdicts: Verdict[];
+}
+
+interface SelectionScope {
+  at: Point;
+  languages: readonly Language[] | undefined;
+  configChanged: ReadonlySet<string>;
 }
 
 /**
@@ -885,7 +838,7 @@ function selectApplicable(
   read: ReadFile,
   registry: readonly CheckSpec[],
   changed: readonly string[],
-  scope: { at: Point; languages: readonly Language[] | undefined },
+  scope: SelectionScope,
 ): Selection {
   const applicable = registry.map((spec) => applicability(root, read, spec, changed, scope));
   const skipped = applicable.filter(
@@ -973,23 +926,6 @@ function missingConfigVerdicts(selected: readonly CheckSpec[], read: ReadFile): 
   return [...languages, ...own];
 }
 
-/**
- * The paths the caller named, as found on either side: a file only the reference holds (deleted)
- * or only the shipped tree holds (added) is in the set, and each side scores the part it has.
- */
-function resolveGiven(
-  root: string,
-  beforeRef: Sha | null,
-  after: TreeSide,
-  options: CompareOptions,
-): string[] {
-  const listed = [
-    ...(beforeRef === null ? [] : (sidePaths(root, { kind: "commit", sha: beforeRef }) ?? [])),
-    ...(sidePaths(root, after) ?? []),
-  ];
-  return scoredPaths(root, givenSet(listed, options.given ?? []));
-}
-
 /** The selected checkers as they run at the run's enforcement point. */
 function engage(selected: readonly CheckSpec[], options: CompareOptions): CheckSpec[] {
   const point = options.at ?? "pre-commit";
@@ -999,10 +935,10 @@ function engage(selected: readonly CheckSpec[], options: CompareOptions): CheckS
 /** What every checker of a run shares: the store, each binary's version,
  * and where each checker's use of the store is recorded. */
 interface RunContext {
-  /** The limit a checker gets, read when it starts: at the edit point what is left of the shared deadline. */
   timeoutMs: number;
   renames: Renames;
   changed: readonly string[];
+  configChanged: ReadonlySet<string>;
   /** The paths `.gitattributes` marks generated: a quality checker leaves them out of its set. */
   generated: ReadonlySet<string>;
   all: boolean;
@@ -1201,7 +1137,8 @@ async function verdictFor(
           kind: result.kind,
           summary: result.summary,
         };
-  const lines = verdictLines(result, context.changed, context.all);
+  const paths = context.configChanged.has(spec.name) ? [...set] : context.changed;
+  const lines = verdictLines(result, paths, context.all);
   if (lines !== undefined) {
     verdict.lines = lines;
   }
@@ -1215,13 +1152,12 @@ async function verdictOnEngine(
   bySet: ReadonlyMap<string, ReadonlySet<string>>,
   context: RunContext,
 ): Promise<Verdict> {
-  const setOf = (one: CheckSpec): ReadonlySet<string> => {
-    const set = bySet.get(one.fileSet) ?? new Set<string>();
-    return one.guardsSafety === true
-      ? set
-      : new Set([...set].filter((f) => !context.generated.has(f)));
-  };
-  return verdictFor(spec, sides, setOf(spec), context);
+  const key =
+    spec.absolute === true || context.configChanged.has(spec.name) ? "whole" : spec.fileSet;
+  const set = bySet.get(key) ?? new Set<string>();
+  const eligible =
+    spec.guardsSafety === true ? set : new Set([...set].filter((f) => !context.generated.has(f)));
+  return verdictFor(spec, sides, eligible, context);
 }
 
 /** The point a run is at, its target and the limits it applies: the point's, unless a test sets one. */
@@ -1257,8 +1193,15 @@ export async function compareTrees(
   store: StoreReport;
   warnings: string[];
 }> {
-  const changed = resolveChanged(root, beforeRef, after);
-  const given = resolveGiven(root, beforeRef, after, options);
+  const afterFiles = sidePaths(root, after);
+  const beforeFiles = beforeRef === null ? [] : sidePaths(root, { kind: "commit", sha: beforeRef });
+  const delta = beforeRef === null ? afterFiles : changedBetween(root, beforeRef, after);
+  const listed = [...new Set([...beforeFiles, ...afterFiles])];
+  // Export-ignored inputs stay on disk for import resolution but are outside the scored sets.
+  const ignored = pathsWithAttr(root, after, "export-ignore", ["set"], listed);
+  const whole = listed.filter((path) => !ignored.has(path));
+  const changed = delta.filter((path) => !ignored.has(path));
+  const given = givenSet(whole, options.given ?? []);
   const sets: SetSize[] = [
     { set: "changed", files: changed.length },
     { set: "given", files: given.length },
@@ -1267,13 +1210,21 @@ export async function compareTrees(
   const { at, targetMs, timeoutMs, probeTimeoutMs } = runLimits(options);
   // what decides whether a checker applies is the judged side's own files
   const read = sideReader(root, after);
-  const { selected: applicable, skipVerdicts } = selectApplicable(
-    root,
-    read,
-    (options.registry ?? REGISTRY).filter((spec) => !(options.off ?? []).includes(spec.name)),
-    changed,
-    { at, languages: options.languages },
+  const enabled = (options.registry ?? REGISTRY).filter(
+    (spec) => !(options.off ?? []).includes(spec.name),
   );
+  const configChanged = new Set(
+    beforeRef === null
+      ? []
+      : enabled
+          .filter((spec) => configPaths(delta, spec.configFiles ?? []).length > 0)
+          .map((spec) => spec.name),
+  );
+  const { selected: applicable, skipVerdicts } = selectApplicable(root, read, enabled, changed, {
+    at,
+    languages: options.languages,
+    configChanged,
+  });
   const unused: StoreReport = { checkers: [] };
   if (applicable.length === 0) {
     return { changed, sets, verdicts: skipVerdicts, store: unused, warnings: [] };
@@ -1303,7 +1254,8 @@ export async function compareTrees(
       renames:
         beforeRef === null ? new Map<string, string>() : renamedBetween(root, beforeRef, after),
       changed,
-      generated: generatedPaths(root, [...changed, ...given]),
+      configChanged,
+      generated: pathsWithAttr(root, after, "linguist-generated", ["set", "true"], whole),
       all: options.allFindings === true,
       store: new ResultStore(root, at),
       versions: new Map([...probes].map(([binary, probe]) => [binary, probe.version])),
@@ -1314,13 +1266,19 @@ export async function compareTrees(
       timed: [],
       unreferenced: unreferenced(selected, root, beforeRef),
     };
-    const found = await withBeforeAndAfter(root, beforeRef, after, async (before, afterSide) => {
-      const bySet = new Map<string, ReadonlySet<string>>([
-        ["changed", new Set(changed)],
-        ["given", new Set(given)],
-      ]);
-      return runSelected(selected, { before, after: afterSide }, bySet, run);
-    });
+    const bySet = new Map<string, ReadonlySet<string>>([
+      ["changed", new Set(changed)],
+      ["given", new Set(given)],
+      ["whole", new Set(whole)],
+    ]);
+    const found = await withBeforeAndAfter(
+      root,
+      beforeRef,
+      after,
+      beforeFiles,
+      afterFiles,
+      (before, afterSide) => runSelected(selected, { before, after: afterSide }, bySet, run),
+    );
     return { context: run, verdicts: found };
   });
   const store = prunedStore(selected, context);
@@ -1332,92 +1290,6 @@ export async function compareTrees(
     store,
     warnings,
   };
-}
-
-/** The least a checker gets under the edit deadline, so a late one still measures something. */
-const DEADLINE_FLOOR_MS = 1000;
-
-/** What is left of `deadlineMs` counted from the binary's start, never under the floor. */
-const leftOf = (deadlineMs: number) => (): number =>
-  Math.max(DEADLINE_FLOOR_MS, deadlineMs - performance.now());
-
-/** What one file says under the project's rules, checked in place. */
-export interface InPlace {
-  /** Each finding with its rule and line. */
-  findings: string[];
-  /** How the run went, per checker: what it found, or why it found nothing. */
-  log: string[];
-}
-
-/** The lines a checker's score gives the model: its findings, else its output naming the file. */
-function findingLines(spec: CheckSpec, one: Scored, file: string): string[] {
-  const { tally } = one;
-  if (tally.findings !== undefined) {
-    return tally.findings.map(describeFinding);
-  }
-  if (tally.total === 0) {
-    return [];
-  }
-  const named = linesNaming(one.output, [file]);
-  return named.length > 0 ? named : [`${file}: ${spec.name}: ${tally.total} findings`];
-}
-
-/**
- * The checkers that declare `edit`, over `file` in the live checkout, against nothing but the
- * project's rules: no reference side, no scratch tree, no store, no version probe. Each gets what is
- * left of `deadlineMs` when it starts.
- */
-export async function checkInPlace(
-  root: string,
-  file: string,
-  options: {
-    languages: readonly Language[];
-    deadlineMs: number;
-    registry?: readonly CheckSpec[];
-    fetchPack?: FetchPack;
-  },
-): Promise<InPlace> {
-  const read = fileReader(root);
-  const { selected, skipVerdicts } = selectApplicable(
-    root,
-    read,
-    options.registry ?? REGISTRY,
-    [file],
-    {
-      at: "edit",
-      languages: options.languages,
-    },
-  );
-  // A generated file is outside the quality checkers, never the safety ones, as at a commit.
-  const generated = generatedPaths(root, [file]).has(file);
-  const covering = selected.filter((spec) => !generated || spec.guardsSafety === true);
-  const unconfigured = missingConfigVerdicts(covering, read);
-  const log = [...skipVerdicts, ...unconfigured].map(headline);
-  const runnable = covering.filter(hasConfig(unconfigured));
-  const left = leftOf(options.deadlineMs);
-  const runs = await withPacks(runnable, options.fetchPack ?? fetchFromRegistry, left(), (packs) =>
-    mapLimit(runnable, JOBS, async (spec) => {
-      const started = performance.now();
-      const side = { root, files: [file], rules: packsOf(spec, packs).rules };
-      const one = await scoreFiles(spec, side, left(), (_files, compute) => compute());
-      return { spec, one, ms: performance.now() - started };
-    }),
-  );
-  const findings: string[] = [];
-  for (const { spec, one } of runs) {
-    if ("reason" in one) {
-      log.push(`${spec.name}: not measured: ${one.reason}`);
-      continue;
-    }
-    findings.push(...findingLines(spec, one, file));
-    log.push(`${spec.name}: ${one.tally.total} findings`);
-  }
-  // A run that scored, or ran out its time, is a run; a binary that never started is none.
-  const timed = runs
-    .filter(({ one }) => "tally" in one || one.kind === "timed-out")
-    .map(({ spec, ms }) => ({ checker: spec.name, ms }));
-  log.push(...recordRun(root, "edit", timed, POINTS.edit.targetMs));
-  return { findings, log };
 }
 
 /** The run's store pruned to what it used, and each checker's use of it. */
@@ -1475,13 +1347,15 @@ function withBeforeAndAfter<T>(
   root: string,
   beforeRef: Sha | null,
   after: TreeSide,
+  beforeFiles: readonly string[],
+  afterFiles: readonly string[],
   fn: (before: Side | null, after: Side) => Promise<T>,
 ): Promise<T> {
   if (beforeRef === null) {
-    return withSide(root, after, (afterSide) => fn(null, afterSide));
+    return withSide(root, after, afterFiles, (afterSide) => fn(null, afterSide));
   }
-  return withSide(root, { kind: "commit", sha: beforeRef }, (beforeSide) =>
-    withSide(root, after, (afterSide) => fn(beforeSide, afterSide)),
+  return withSide(root, { kind: "commit", sha: beforeRef }, beforeFiles, (beforeSide) =>
+    withSide(root, after, afterFiles, (afterSide) => fn(beforeSide, afterSide)),
   );
 }
 

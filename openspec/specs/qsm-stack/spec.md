@@ -259,6 +259,23 @@ names it by, the rule or the message, never by its line).
 - **WHEN** a file is edited and not staged
 - **THEN** `check` SHALL not hand it to any checker
 
+#### Scenario: An unstaged attribute cannot hide a staged finding
+
+- **WHEN** a staged change introduces a finding and an untracked or unstaged `.gitattributes`
+  marks its path `export-ignore`
+- **THEN** `check` SHALL use the staged attributes and SHALL still report the finding
+
+### Requirement: A checker config change selects the whole checker scope
+
+A change to a path matching a checker's declared config patterns SHALL select that checker at
+its configured points when enabled. The checker SHALL score every eligible file on both sides,
+including unchanged files.
+
+#### Scenario: A rule is enabled on unchanged code
+
+- **WHEN** only `.oxlintrc.json` changes and enables a rule that existing code violates
+- **THEN** `check` SHALL exit 3 and name `oxlint` and the unchanged file
+
 ### Requirement: Check ends in one outcome, and a side is scored once
 
 A side scored once SHALL be read from the result store by its content. `check` SHALL end `worse`
@@ -270,6 +287,11 @@ point: it is reported and never `worse`. A repository `init` never ran in ends `
 
 - **WHEN** a selected checker's binary is not on `PATH`
 - **THEN** `check` SHALL exit 4 and name the binary and its install line, and SHALL never skip it
+
+#### Scenario: Git cannot list a tree
+
+- **WHEN** a Git listing needed by the comparison fails
+- **THEN** `check` SHALL exit 1 with outcome `failed` and name the Git command and its stderr
 
 ### Requirement: Suppression comments are a checker, and their count cannot grow
 
@@ -346,13 +368,15 @@ Harness wiring SHALL live in one named file per harness, SHALL name the installe
 
 `qsm-stack hook <pre-commit|pre-push>` SHALL run the comparison at that point: the index against
 `HEAD` at a commit, and at a push the tip of each pushed ref against what the remote holds for
-it. Before the check at a commit it SHALL apply every checker's safe fix to staged files that
-carry no unstaged change.
+it. Before the check at a commit it SHALL apply enabled checkers' safe fixes to staged files that
+carry no unstaged change. Only regular files under the repository root are eligible. Fixers SHALL
+leave symlinks untouched, including paths below a symlinked directory.
 
 #### Scenario: A first push is scored as a new tree
 
-- **WHEN** a branch is pushed to a remote that holds nothing for it
-- **THEN** the pre-push gate SHALL score the pushed tip as a new tree and SHALL never skip it
+- **WHEN** Git supplies an all-zero remote OID for a pushed ref
+- **THEN** the checks gate SHALL score the pushed tip as a starting point, regardless of local
+  remote-tracking refs. Compared checkers report their counts and absolute checkers can still fail.
 
 ### Requirement: The guard keeps the git hooks in the loop
 
@@ -866,6 +890,7 @@ write or `core.hooksPath` points elsewhere.
 
 `.qsm-stack/gates.json` MAY hold `off`, a list of checker names; a name that is no checker SHALL
 fail the read. `check`, the hooks and the session stop SHALL select no checker it names.
+The pre-commit hook SHALL also skip every fixer belonging to such a checker.
 
 #### Scenario: A checker turned off is never run
 

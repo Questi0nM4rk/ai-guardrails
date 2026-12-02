@@ -4,19 +4,18 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { compareTrees, headline, type Verdict } from "./compare.ts";
-import { gitPaths, readGatesConfig } from "./config.ts";
+import { readGatesConfig } from "./config.ts";
 import { describeSets } from "./file-sets.ts";
 import { fixFiles, isFixable } from "./fixers.ts";
-import { git, resolveRef, type Sha, type TreeSide } from "./gitref.ts";
+import { git, gitPaths, requireGitSuccess, resolveRef, type Sha, type TreeSide } from "./gitref.ts";
 import { recordsOf } from "./json.ts";
 import { spawnAsync, timedOut } from "./process.ts";
 import {
   commitCount,
+  isZero,
   type PushedRef,
   parsePushLines,
   pushedRange,
-  pushReference,
-  pushSkipReason,
   remoteTipMissing,
 } from "./push.ts";
 import { type HookPoint, type GateName, POINTS } from "./registry.ts";
@@ -76,18 +75,24 @@ const GITLEAKS_ABSENT = {
   remedy: ["Install: https://github.com/gitleaks/gitleaks, or your package manager"],
 };
 
-function stagedPaths(root: string): string[] | null {
+function stagedPaths(root: string): string[] {
   return gitPaths(root, ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]);
 }
 
 function isDirty(root: string, file: string): boolean {
-  return git(root, ["diff", "--quiet", "--", file]).status === 1;
+  const args = ["--literal-pathspecs", "diff", "--quiet", "--", file];
+  const result = git(root, args);
+  if (result.status === 1) {
+    return true;
+  }
+  requireGitSuccess(args, result);
+  return false;
 }
 
 /** Staged files are fixed and staged again before the check, so what a tool can rewrite never
  * blocks a commit. A file with unstaged changes is left alone: re-staging it would commit them. */
 async function fixStaged(root: string): Promise<string[]> {
-  const staged = stagedPaths(root) ?? [];
+  const staged = stagedPaths(root);
   const dirty = staged.filter((f) => isDirty(root, f));
   const fixed = await fixFiles(
     root,
@@ -95,7 +100,8 @@ async function fixStaged(root: string): Promise<string[]> {
     () => POINTS["pre-commit"].timeoutMs,
   );
   if (fixed.length > 0) {
-    git(root, ["add", "--", ...fixed]);
+    const args = ["--literal-pathspecs", "add", "--", ...fixed];
+    requireGitSuccess(args, git(root, args));
   }
   return dirty.filter((f) => isFixable(root, f));
 }
@@ -416,61 +422,45 @@ function noRemote(gate: string): GateOutcome {
   ]);
 }
 
-type PushScore = (before: Sha, after: Sha) => Promise<GateOutcome>;
-
-/** How a gate scores a pushed ref the remote has nothing to compare with; a gate without one
- * skips such a ref. */
-type NewScore = (after: Sha) => Promise<GateOutcome>;
-
-/** One pushed ref scored against what the remote holds, the reason it has nothing to compare, or
- * the failure when this clone holds neither commit of its range. */
+/** One pushed ref scored against its advertised destination, or as a starting point for a new ref. */
 async function scorePushedRef(
-  gate: string,
   root: string,
   ref: PushedRef,
-  remote: string,
-  score: PushScore,
-  scoreNew: NewScore | undefined,
 ): Promise<GateOutcome | { skipped: string }> {
-  const before = pushReference(root, ref, remote);
-  if (before === null) {
-    const tip = resolveRef(root, ref.localOid);
-    return scoreNew === undefined || tip === null
-      ? { skipped: pushSkipReason(root, ref, remote) }
-      : scoreNew(tip);
+  if (isZero(ref.localOid)) {
+    return { skipped: `${ref.remoteRef}: a deletion, nothing to compare` };
   }
-  const [from, to] = [resolveRef(root, before), resolveRef(root, ref.localOid)];
-  if (from === null || to === null) {
-    return fail(gate, `${ref.remoteRef} names a commit this clone does not hold`, [
+  const isNew = isZero(ref.remoteOid);
+  const from = isNew ? null : resolveRef(root, ref.remoteOid);
+  const to = resolveRef(root, ref.localOid);
+  if (to === null || (!isNew && from === null)) {
+    return fail("checks", `${ref.remoteRef} names a commit this clone does not hold`, [
       "Run git fetch, then push again: the pushed range cannot be scored without both commits.",
     ]);
   }
-  return score(from, to);
+  return checksAt(root, from, { kind: "commit", sha: to }, "pre-push");
 }
 
 /** The pre-push half the scoring gates share: each pushed ref is scored against what the remote
  * holds, the first failure returns at once, and a block is kept so every ref is still scored. */
 async function scorePushedRefs(
-  gate: string,
   root: string,
   pushLines: string | undefined,
   remote: string | undefined,
-  score: PushScore,
-  scoreNew?: NewScore,
 ): Promise<GateOutcome> {
-  const inputs = pushInputs(gate, pushLines, remote);
+  const inputs = pushInputs("checks", pushLines, remote);
   if (!("refs" in inputs)) {
     return inputs;
   }
   const outcomes: (GateOutcome | { skipped: string })[] = [];
   for (const ref of inputs.refs) {
-    const outcome = await scorePushedRef(gate, root, ref, inputs.remote, score, scoreNew);
+    const outcome = await scorePushedRef(root, ref);
     if ("status" in outcome && outcome.status === "failed") {
       return outcome;
     }
     outcomes.push(outcome);
   }
-  return settledPush(gate, outcomes);
+  return settledPush("checks", outcomes);
 }
 
 /** What every pushed ref's outcome comes to once none failed: the first block, else a skip when no
@@ -514,15 +504,7 @@ async function runGate(
     case "checks":
       return point === "pre-commit"
         ? checksAtCommit(root, point)
-        : scorePushedRefs(
-            name,
-            root,
-            pushLines,
-            remote,
-            (before, after) => checksAt(root, before, { kind: "commit", sha: after }, point),
-            // a first push is a new tree: a starting point, where only an absolute checker fails
-            (after) => checksAt(root, null, { kind: "commit", sha: after }, point),
-          );
+        : scorePushedRefs(root, pushLines, remote);
     default:
       throw new QsmError("failed", `unknown gate '${String(name satisfies never)}'`, {
         next: "name only the gates qsm-stack init offers in .qsm-stack/gates.json",

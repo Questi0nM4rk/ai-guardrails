@@ -19,7 +19,6 @@ import {
 import { dirname, join } from "node:path";
 import { sandboxDir } from "../../lib/fixtures/sandbox.ts";
 import {
-  checkInPlace,
   type CompareOptions,
   compareTrees,
   headline,
@@ -1313,56 +1312,5 @@ describe("compareTrees: run times", () => {
     const lines = timingLines(root);
     expect(lines).toHaveLength(10);
     expect(JSON.parse(lines[0] ?? "")).toMatchObject({ checker: "marked" });
-  });
-});
-
-describe("checkInPlace: the edit point", () => {
-  test("a checker whose own config is missing is named and never run", async () => {
-    const { root } = repoWith({ "ruff.toml": "line-length = 100\n", "a.py": "x = 1\n" });
-    const bandit: CheckSpec = {
-      ...defined(
-        REGISTRY.find((spec) => spec.name === "bandit"),
-        "bandit",
-      ),
-      binary: "grep",
-    };
-
-    const { log } = await checkInPlace(root, "a.py", {
-      languages: ["py"],
-      deadlineMs: performance.now() + 5000,
-      registry: [bandit],
-    });
-
-    // The config line is the only one: a run would add its findings or a not-measured line.
-    expect(log).toHaveLength(1);
-    expect(log[0]).toContain("bandit.yaml is missing");
-  });
-
-  test("a checker past the deadline is not measured, and the run ends by the deadline", async () => {
-    const { root } = repoWith({ "a.txt": "alpha\n" });
-    const started = performance.now();
-
-    const { findings, log } = await checkInPlace(root, "a.txt", {
-      languages: ["fish"],
-      deadlineMs: started + 1500,
-      registry: [{ ...SLOW, points: ["edit"] }],
-    });
-
-    expect(findings).toEqual([]);
-    expect(log).toEqual(["slow: not measured: sleep timed out"]);
-    expect(performance.now() - started).toBeLessThan(2500);
-  });
-
-  test("the live file is checked, not a copy: an untracked file's findings come back", async () => {
-    const { root } = repoWith({ "a.txt": "alpha\n" });
-    write(root, { "b.txt": `${MARKER} here\n` });
-
-    const { findings } = await checkInPlace(root, "b.txt", {
-      languages: ["fish"],
-      deadlineMs: performance.now() + 5000,
-      registry: [{ ...MARKED, points: ["edit"] }],
-    });
-
-    expect(findings).toEqual([`b.txt:1: ${MARKER} here`]);
   });
 });

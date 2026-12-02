@@ -26,7 +26,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { isAlive } from "../../lib/detach.ts";
 import { say } from "../../lib/fs.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
-import { git, type GitRun, scratchEnv } from "./gitref.ts";
+import { git, requireGitSuccess, scratchEnv } from "./gitref.ts";
 import { arrayOf, recordOf, str } from "./json.ts";
 
 const SCRATCH_PREFIX = "qsm-stack-tree-";
@@ -54,21 +54,16 @@ export function sweepScratch(): void {
   }
 }
 
-function fail(step: string, result: GitRun): never {
-  const stderr = result.stderr.trim();
-  const suffix = stderr.length > 0 ? `: ${stderr}` : "";
-  throw new Error(`${step} failed${suffix}`);
-}
-
 /** A git command's NUL-separated output; `input` goes to its stdin. `check-ignore` exits 1 when
  * it matched nothing, which is an answer, not a failure. */
 function gitLines(root: string, args: readonly string[], input?: string): string[] {
   const result = git(root, args, input === undefined ? {} : { input });
-  const matchedNothing = args[0] === "check-ignore" && result.status === 1;
-  if (result.status !== 0 && !matchedNothing) {
-    fail(`git ${args[0] ?? ""}`, result);
+  if (args[0] === "check-ignore" && result.status === 1) {
+    return [];
   }
-  return result.stdout.split("\0").filter((path) => path.length > 0);
+  return requireGitSuccess(args, result)
+    .split("\0")
+    .filter((path) => path.length > 0);
 }
 
 // obj/ holds dotnet's restore (project.assets.json), which `dotnet format --no-restore` reads.
@@ -133,15 +128,14 @@ function linkInputs(dir: string, root: string, treeish: string): void {
  * archive drops an `export-ignore` path, and a generated file the code imports must be on disk for
  * a type-aware checker to resolve it. Leaving generated files unscored is the file sets' job. */
 function checkoutInto(root: string, treeish: string, dir: string): void {
-  const env = scratchEnv({ GIT_INDEX_FILE: `${dir}.checkout-index` });
+  // Checkout filters must read attributes in this tree, even when the live checkout disagrees.
+  const env = scratchEnv({ GIT_INDEX_FILE: `${dir}.checkout-index`, GIT_WORK_TREE: dir });
   try {
-    const read = git(root, ["read-tree", treeish], { env });
-    if (read.status !== 0) {
-      fail(`git read-tree ${treeish}`, read);
-    }
-    const checkout = git(root, ["checkout-index", "-a", `--prefix=${dir}/`], { env });
-    if (checkout.status !== 0) {
-      fail("git checkout-index", checkout);
+    for (const args of [
+      ["read-tree", treeish],
+      ["checkout-index", "-a", `--prefix=${dir}/`],
+    ]) {
+      requireGitSuccess(args, git(root, args, { env }));
     }
   } finally {
     rmSync(`${dir}.checkout-index`, { force: true });
@@ -158,13 +152,11 @@ function checkoutInto(root: string, treeish: string, dir: string): void {
  * in with the checkout, so `node_modules`/`dist` stay excluded the same way. */
 function gitIndexInto(dir: string): void {
   const env = scratchEnv();
-  const init = git(dir, ["init", "-q", "--initial-branch=main", "."], { env });
-  if (init.status !== 0) {
-    fail("git init (materialized tree)", init);
-  }
-  const add = git(dir, ["add", "-A"], { env });
-  if (add.status !== 0) {
-    fail("git add -A (materialized tree)", add);
+  for (const args of [
+    ["init", "-q", "--initial-branch=main", "."],
+    ["add", "-A"],
+  ]) {
+    requireGitSuccess(args, git(dir, args, { env }));
   }
 }
 
@@ -255,11 +247,8 @@ function stagedIndex(root: string): string {
   if (handed !== undefined && handed !== "") {
     return resolve(root, handed);
   }
-  const r = git(root, ["rev-parse", "--git-path", "index"]);
-  if (r.status !== 0) {
-    fail("git rev-parse --git-path index", r);
-  }
-  const path = r.stdout.trim();
+  const args = ["rev-parse", "--git-path", "index"];
+  const path = requireGitSuccess(args, git(root, args)).trim();
   return isAbsolute(path) ? path : join(root, path);
 }
 
@@ -277,13 +266,9 @@ export function withIndexTree<T>(root: string, fn: (dir: string) => Promise<T> |
       if (existsSync(live)) {
         copyFileSync(live, indexFile);
       }
-      const writeTree = git(root, ["write-tree"], {
-        env: scratchEnv({ GIT_INDEX_FILE: indexFile }),
-      });
-      if (writeTree.status !== 0) {
-        fail("git write-tree (scratch index)", writeTree);
-      }
-      const tree = writeTree.stdout.trim();
+      const args = ["write-tree"];
+      const env = scratchEnv({ GIT_INDEX_FILE: indexFile });
+      const tree = requireGitSuccess(args, git(root, args, { env })).trim();
       checkoutInto(root, tree, dir);
       linkInputs(dir, root, tree);
       gitIndexInto(dir);
