@@ -169,17 +169,6 @@
             "description": "the session id the harness gave the event"
           }
         ]
-      },
-      "qsm-stack probe": {
-        "description": "Build the tool in a directory and judge its binary against the contracts from outside, one line per broken scenario (what the contract checker runs)",
-        "args": [
-          {
-            "name": "dir",
-            "type": "string",
-            "positional": true,
-            "description": "the tool's directory, the one that holds qsm.json (defaults to cwd)"
-          }
-        ]
       }
     },
     "guard": "guard/rules.ts"

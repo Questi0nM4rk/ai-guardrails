@@ -160,8 +160,8 @@ lives under the cache directory, keyed by the checkout's path, never inside the 
 
 #### Scenario: Three directories redirect everything
 
-- **WHEN** the binary's contract probes run with `HOME` set to an empty directory and the three
-  variables set to three other empty directories
+- **WHEN** the binary runs each verb with `HOME` set to an empty directory and the three variables
+  set to three other empty directories
 - **THEN** `HOME` SHALL still be empty afterwards
 
 ### Requirement: Contract 8, a tool ships its guard rules as one rule file for hook-kit
@@ -180,22 +180,19 @@ resolves hook-kit from the tool that owns it.
 #### Scenario: A tool without rules names no guard
 
 - **WHEN** a tool's `qsm.json` has no `qsm.guard`
-- **THEN** the manifest SHALL be accepted and the contract checker SHALL report nothing for
-  contract 8
+- **THEN** the manifest SHALL be accepted
 
 ### Requirement: Contract 9, fuzzed inputs, and no rerun to green
 
-`qsm-stack check` SHALL fuzz the binary from outside: for a fixed seed it builds calls from
-`qsm.json` (declared and undeclared verbs, flags with missing, wrong-typed and random values) and
-runs each. Every call SHALL end in one of the six exits within its time limit, and with `--json`
-SHALL print one valid envelope. A tool's test command SHALL carry no retry: a test that failed once
-has a cause.
+Every call a tool's binary receives, built from `qsm.json` or not (declared and undeclared verbs,
+flags with missing, wrong-typed and random values), SHALL end in one of the six exits within its
+time limit, and with `--json` SHALL print one valid envelope. A tool's own tests fuzz it. A tool's
+test command SHALL carry no retry: a test that failed once has a cause.
 
-#### Scenario: A crash on a strange argument is a finding
+#### Scenario: A strange argument ends in the table
 
-- **WHEN** one fuzzed call exits with a code outside the table, or prints no envelope under
-  `--json`
-- **THEN** `check` SHALL count it as a finding of the `contract` checker and print the exact call
+- **WHEN** the binary runs a declared verb with a flag of a random value
+- **THEN** it SHALL exit with a code of the table, and with `--json` print one envelope
 
 ### Requirement: Contract 10, one TUI look across every tool
 
@@ -292,24 +289,6 @@ allow syntax.
 - **WHEN** a directive stands on a line of its own inside a block comment of several lines, and
   another stands inside a string
 - **THEN** the first SHALL not be counted and the second SHALL be counted
-
-### Requirement: The contract checker judges a tool by behaviour
-
-In a repository with a `qsm.json`, the registry SHALL select the checker `contract`. It builds the
-binary by the project's own build command on each side, runs the probes of contracts 1 to 7 and 9
-against it, and counts each broken scenario as one finding named by its contract and scenario. It
-SHALL never compare a project file with the file `init` wrote.
-
-#### Scenario: A changed lib file that keeps the behaviour passes
-
-- **WHEN** the project rewrites its injected `lib/outcome.ts` and the binary still answers every
-  probe
-- **THEN** `contract` SHALL report no finding
-
-#### Scenario: A broken envelope is worse
-
-- **WHEN** a staged change makes `nope --json` print two lines
-- **THEN** `check` SHALL exit 3 and name `contract`, contract 2 and the call
 
 ### Requirement: Doctor names every checker of the selected languages
 
@@ -482,16 +461,13 @@ not bring it. When it cannot reach its database it SHALL be a warning and SHALL 
 ### Requirement: The manifest names how the tool is built
 
 A tool's `qsm.json` SHALL name, as `qsm.build`, the command that builds its binary (`run`) and the
-path that command writes (`out`), relative to the tool's root. The contract checker SHALL build a
-tool by that command and probe that path, whatever language the tool is written in. A `qsm.json`
-without `qsm.build` SHALL be refused with the path `qsm.build`.
+path that command writes (`out`), relative to the tool's root, whatever language the tool is
+written in. A `qsm.json` without `qsm.build` SHALL be refused with the path `qsm.build`.
 
-#### Scenario: A Go tool is probed like a TypeScript one
+#### Scenario: A manifest without a build is refused
 
-- **WHEN** the contract checker runs in a Go tool whose `qsm.build.run` is
-  `go build -o dist/tool ./cmd/tool`
-- **THEN** it SHALL build the binary by that command and run the same probes of contracts 1, 2, 3,
-  5, 6, 7 and 9 against `dist/tool`
+- **WHEN** a `qsm.json` declares a binary and its verbs and no `qsm.build`
+- **THEN** reading it SHALL fail and name `qsm.build`
 
 ### Requirement: A language init can create a project in is one stack
 
@@ -705,7 +681,7 @@ version of `govulncheck` SHALL be read from its binary file (`go version -m`), b
 ### Requirement: A reference a checker cannot measure is a starting point
 
 When the reference tree, read from git, lacks a checker's own config (such as `.golangci.json`) or
-a file the tool cannot run without (such as `qsm.json` for `contract`, or `go.mod`), `check` SHALL
+a file the tool cannot run without (such as `go.mod`), `check` SHALL
 treat that checker as having no reference: it says the shipped side's counts, marked `a starting
 point`, and finds nothing worse, as for a tree with no commit. Whether the judged side has a
 checker's config SHALL be read from that side's tree, never from the checkout on disk.
@@ -717,10 +693,10 @@ checker's config SHALL be read from that side's tree, never from the checkout on
 - **THEN** `check` SHALL exit 0 and name `golangci-lint: 0 -> <count>; a starting point`, and after
   that commit a new finding SHALL be worse
 
-#### Scenario: The commit that adds qsm.json
+#### Scenario: The commit that adds go.mod
 
-- **WHEN** `HEAD` holds a Go CLI under `cmd/` and no `qsm.json`, and the staged tree adds `qsm.json`
-- **THEN** `check` SHALL exit 0 and name `contract: 0 -> <count>`
+- **WHEN** `HEAD` holds Go files and no `go.mod`, and the staged tree adds `go.mod`
+- **THEN** `check` SHALL exit 0 and name `go-build: 0 -> <count>; a starting point`
 
 #### Scenario: A config removed from the index is missing, whatever the disk holds
 
@@ -805,7 +781,7 @@ one result each. The agent door is `init questions --json` and `init apply --ans
 
 `init` SHALL ask about every choice: the directory's use, the languages, the profile, what a
 language's code runs on, the gates, the harnesses, whether the git hooks are written into the
-project, whether a binary's contracts are checked, and what happens to each file it would write that
+project, and what happens to each file it would write that
 exists with other content: `keep`, `replace`, or `merge` where the file has a defined merge.
 
 #### Scenario: An existing file is a question
@@ -887,15 +863,12 @@ write or `core.hooksPath` points elsewhere.
 ### Requirement: A checker the project turned off is never selected
 
 `.qsm-stack/gates.json` MAY hold `off`, a list of checker names; a name that is no checker SHALL
-fail the read. `check`, the hooks and the session stop SHALL select no checker it names. `init`
-SHALL ask `contract` of a project with a `qsm.json`, existing or about to be written, and `skip`
-SHALL write `"off": ["contract"]`.
+fail the read. `check`, the hooks and the session stop SHALL select no checker it names.
 
-#### Scenario: A skipped contract is never run
+#### Scenario: A checker turned off is never run
 
-- **WHEN** a new Go CLI is set up with `contract` `skip` and a change is staged
-- **THEN** `.qsm-stack/gates.json` SHALL hold `"off": ["contract"]` and `check` SHALL name no
-  `contract` verdict
+- **WHEN** `.qsm-stack/gates.json` holds `"off": ["lizard"]` and a change to a `.ts` file is staged
+- **THEN** `check` SHALL name no `lizard` verdict
 
 ### Requirement: An improvement is named by file
 

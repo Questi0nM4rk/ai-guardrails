@@ -553,7 +553,6 @@ describe("the registry's file sets", () => {
     expect(given.toSorted()).toEqual([
       "bun-check",
       "clippy",
-      "contract",
       "depcruise",
       "dotnet",
       "dotnet-vulnerable",

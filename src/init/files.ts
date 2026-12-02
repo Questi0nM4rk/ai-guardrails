@@ -27,8 +27,6 @@ export interface Choices {
   readonly gates: readonly GateName[];
   readonly gitHooks: boolean;
   readonly harnesses: readonly string[];
-  /** whether the contract checker judges the project's binary; false records it as off */
-  readonly contract: boolean;
 }
 
 export interface WantedFile {
@@ -52,7 +50,6 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     languages: [...choices.languages],
     ...(Object.keys(choices.targets).length > 0 ? { targets: { ...choices.targets } } : {}),
     profile: choices.profile,
-    ...(choices.contract ? {} : { off: ["contract"] }),
   });
   const files: WantedFile[] = [
     ...(choices.created === null

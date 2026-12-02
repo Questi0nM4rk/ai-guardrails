@@ -14,7 +14,6 @@ import { fail, type Outcome, ok, onPath } from "../lib/outcome.ts";
 import { QsmError } from "../lib/qsm-error.ts";
 import { parseManifest } from "../lib/qsm-manifest.ts";
 import { reapOrphaned, reapOwned } from "../lib/reap.ts";
-import { resolve } from "node:path";
 import manifestJson from "../qsm.json" with { type: "json" };
 import { dirOf, err, optOneOf, required, requireRepo } from "./call.ts";
 import {
@@ -34,7 +33,6 @@ import {
 import { type GateOutcome, gatesCode, judge, runGates } from "./engine/gate-runner.ts";
 import { resolveRef } from "./engine/gitref.ts";
 import { HOOK_POINTS, type HookPoint, REGISTRY } from "./engine/registry.ts";
-import { probe } from "./engine/probe.ts";
 import { suppressionReport } from "./engine/suppressions.ts";
 import { slowCheckers } from "./engine/timings.ts";
 import { inOwnTemp, sweepScratch } from "./engine/tree.ts";
@@ -220,22 +218,12 @@ const hook: Handler = async (call) => {
 
 const suppressions: Handler = (call) => ok(undefined, suppressionReport(stringList(call, "file")));
 
-/** The contracts the probe judges a binary by. */
-const PROBED = [1, 2, 3, 5, 6, 7, 9];
-
-const probeTool: Handler = (call) => {
-  const report = probe(resolve(dirOf(call)));
-  const findings = report === "" ? 0 : report.split("\n").length;
-  return ok({ contracts: PROBED, findings }, report);
-};
-
 const handlers = {
   ...initHandlers,
   ...sessionHandlers,
   check,
   doctor,
   hook,
-  probe: probeTool,
   suppressions,
 };
 

@@ -26,7 +26,6 @@ const ANSWERS = {
   profile: "strict",
   gates: ["checks"],
   "git-hooks": "skip",
-  contract: "check",
   harnesses: [],
   "module:go": "example.com/demo-tool",
   "version:go": "1.26.0",
@@ -52,7 +51,6 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
   const deps = sh(dir, ["go", "list", "-deps", "."]);
   sh(dir, ["git", "add", "-A"]);
   const check = sh(dir, [process.execPath, CLI, "check"]);
-  const probed = sh(dir, [process.execPath, CLI, "probe", dir]);
   const again = sh(dir, [process.execPath, CLI, "init", "apply", dir, "--answers", answers]);
 
   expect(built.stderr).toBe("");
@@ -73,8 +71,6 @@ test("init creates a Go project of both kinds that builds, passes its tests, its
   // a project init made is at zero on its own gates: no checker counts a finding
   expect(check.stderr).not.toMatch(/-> [1-9]/);
   expect(check.stderr).not.toContain("worse");
-  expect(probed.stdout.trim()).toBe("");
-  expect(probed.exit).toBe(0);
   expect(again.exit).toBe(0);
   expect(
     new Set(

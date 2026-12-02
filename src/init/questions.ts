@@ -352,7 +352,6 @@ export function choicesOf(repo: RepoFacts, answers: Answers): Choices {
     gates: KNOWN_GATES.filter((gate) => listOf(answers["gates"]).includes(gate)),
     gitHooks: answers["git-hooks"] === "install",
     harnesses: listOf(answers["harnesses"]),
-    contract: answers["contract"] !== "skip",
   };
 }
 
@@ -421,43 +420,7 @@ function asked(repo: RepoFacts, answers: Answers): Question[] {
   if (!settled(second, answers)) {
     return second;
   }
-  const contract = contractQuestion(repo, choicesOf(repo, answers));
-  if (!settled([...second, ...contract], answers)) {
-    return [...second, ...contract];
-  }
-  return [...second, ...contract, ...fileQuestions(repo, choicesOf(repo, answers))];
-}
-
-/** Whether the contract checker judges the project's binary: asked only of a project with a
- * qsm.json, existing or about to be written. */
-function contractQuestion(repo: RepoFacts, choices: Choices): Question[] {
-  const binary =
-    repo.existing("qsm.json") !== undefined ||
-    wantedFiles(repo, choices).some((file) => file.path === "qsm.json");
-  return binary
-    ? [
-        {
-          id: "contract",
-          kind: "one",
-          prompt:
-            "Check the binary's contracts (exit codes, --json, errors, --help) at each commit?",
-          options: [
-            {
-              id: "check",
-              label: "Check",
-              reason:
-                "a program that calls the binary relies on its answers: a change that breaks one stops before it leaves",
-            },
-            {
-              id: "skip",
-              label: "Skip",
-              reason: "recorded as off in .qsm-stack/gates.json; the binary is never judged",
-            },
-          ],
-          recommended: ["check"],
-        },
-      ]
-    : [];
+  return [...second, ...fileQuestions(repo, choicesOf(repo, answers))];
 }
 
 /** The questions still open: the ones that apply and have no answer. */

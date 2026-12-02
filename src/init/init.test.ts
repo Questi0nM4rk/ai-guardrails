@@ -13,7 +13,6 @@ const FULL = {
   profile: "strict",
   gates: ["checks"],
   "git-hooks": "install",
-  contract: "check",
   harnesses: [],
   "target:ts": "node",
 };

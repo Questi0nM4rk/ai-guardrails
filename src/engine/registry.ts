@@ -485,27 +485,6 @@ const SPECS: readonly CheckSpec[] = [
     count: (stdout, _stderr, exitCode) => countSuppressions(stdout, exitCode),
   },
   {
-    name: "contract",
-    measures: {
-      counts:
-        "broken contract scenarios of the tool's own binary, one per scenario: manifest, outcome, error, doctor, cleanup, machine paths, fuzzed calls",
-    },
-    language: "multi",
-    points: FROM_COMMIT,
-    extensions: [".ts", ".tsx", ".js", ".mjs", ".json", ".py", ".rs", ".cs", ".sh", ".go"],
-    binary: "qsm-stack",
-    install: "put the qsm-stack binary on PATH",
-    fileSet: "given",
-    resolvesInstalled: true,
-    args: () => ["probe"],
-    count: (stdout, _stderr, exitCode) => countDiagnosticLines(stdout, exitCode),
-    appliesWhen: {
-      needs: "a qsm.json at the repository root",
-      probe: (read) => read("qsm.json") !== null,
-      startsWithout: true,
-    },
-  },
-  {
     name: "oxlint",
     measures: {
       counts: "oxlint diagnostics about the code, type-aware rules included, one per diagnostic",
