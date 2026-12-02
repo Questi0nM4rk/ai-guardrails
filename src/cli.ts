@@ -169,40 +169,9 @@ function needed(root: string, config: GatesConfig): { row: DoctorRow; install: I
 /** One install step may download and build: past ten minutes it is taken for stuck. */
 const INSTALL_TIMEOUT_MS = 600_000;
 
-/** Runs the install commands of the missing binaries, in order, after one yes; names the ones the
- * person installs. A failed command ends the run with its stderr, and none after it runs. */
-async function installMissing(call: Call, root: string, config: GatesConfig): Promise<void> {
-  const yes = flagArg(call, "yes");
-  if (!yes && (call.noInput || !process.stdin.isTTY)) {
-    throw new QsmError(
-      "usage",
-      "doctor --install runs commands only after a yes: pass --yes, or run it in a terminal",
-    );
-  }
-  const missing = needed(root, config)
-    .filter(({ row }) => !row.present)
-    .map(({ install }) => install);
-  for (const line of new Set(
-    missing.flatMap((one) => ("run" in one ? [] : [describeInstall(one)])),
-  )) {
-    err(`[qsm-stack] not run, install it yourself: ${line}`);
-  }
-  const steps = [...new Set(missing.flatMap((one) => ("run" in one ? one.run : [])))];
-  if (steps.length === 0) {
-    return;
-  }
-  err("[qsm-stack] install commands:");
-  for (const step of steps) {
-    err(`  ${step}`);
-  }
-  if (
-    !yes &&
-    !/^y(es)?$/i.test(prompt(`Run these ${steps.length} command(s)? [y/N]`)?.trim() ?? "")
-  ) {
-    throw new QsmError("failed", "cancelled: nothing was installed", {
-      next: "run qsm-stack doctor --install again and answer yes",
-    });
-  }
+/** Runs `steps` in order with the owner mark; a failed one ends the run with its stderr, and none
+ * after it runs. */
+async function runSteps(root: string, steps: readonly string[]): Promise<void> {
   for (const step of steps) {
     err(`$ ${step}`);
     const result = await spawnAsync(root, "sh", ["-c", step], INSTALL_TIMEOUT_MS);
@@ -215,6 +184,46 @@ async function installMissing(call: Call, root: string, config: GatesConfig): Pr
       });
     }
   }
+}
+
+/** Whether the person said yes to `steps`: `--yes`, or an answer in the terminal. */
+function confirmed(yes: boolean, steps: readonly string[]): boolean {
+  err("[qsm-stack] install commands:");
+  for (const step of steps) {
+    err(`  ${step}`);
+  }
+  return (
+    yes || /^y(es)?$/i.test(prompt(`Run these ${steps.length} command(s)? [y/N]`)?.trim() ?? "")
+  );
+}
+
+/** Runs the install commands of the missing binaries after one yes, and names the ones the person
+ * installs. */
+async function installMissing(call: Call, root: string, config: GatesConfig): Promise<void> {
+  const yes = flagArg(call, "yes");
+  if (!yes && (call.noInput || !process.stdin.isTTY)) {
+    throw new QsmError(
+      "usage",
+      "doctor --install runs commands only after a yes: pass --yes, or run it in a terminal",
+    );
+  }
+  const missing = needed(root, config)
+    .filter(({ row }) => !row.present)
+    .map(({ install }) => install);
+  const named = missing.flatMap((one) => ("run" in one ? [] : [describeInstall(one)]));
+  for (const line of new Set(named)) {
+    err(`[qsm-stack] not run, install it yourself: ${line}`);
+  }
+  const steps = [...new Set(missing.flatMap((one) => ("run" in one ? one.run : [])))];
+  if (steps.length === 0) {
+    return;
+  }
+  if (!confirmed(yes, steps)) {
+    throw new QsmError("failed", "cancelled: nothing was installed", {
+      next: "run qsm-stack doctor --install again and answer yes",
+    });
+  }
+  await runSteps(root, steps);
 }
 
 const doctor: Handler = async (call) => {
