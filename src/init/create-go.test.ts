@@ -255,6 +255,10 @@ test.each(["", "imports"])(
 
     const checked = stack(dir, "check", "--json");
 
+    // golangci-lint ran and was measured on both sides, so an absent depguard is no unrun checker
+    expect(checked.stdout).toMatch(
+      /"check":"golangci-lint","kind":"measured","pass":(true|false),"summary":"golangci-lint: \d+ -> \d+/,
+    );
     if (offers === "") {
       expect(checked.stdout).not.toContain("depguard");
     } else {
