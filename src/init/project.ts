@@ -2,6 +2,7 @@
 // is written in the form the formatter keeps, so a fresh project has no formatting finding.
 
 import type { WantedFile } from "./files.ts";
+import { KIT_DATA } from "./kit-data.ts";
 import type { Stack } from "./stacks.ts";
 
 const PACKAGE = (name: string): string => `{
@@ -169,9 +170,12 @@ export const TS_STACK: Stack = {
   offers: [],
   asksModule: false,
   asksVersion: false,
-  files: (project) =>
-    projectFiles(project.name).map((file) =>
+  // the kit comes with the project it serves, never with the language
+  files: (project) => [
+    ...Object.entries(KIT_DATA).map(([path, content]) => ({ path, content, seed: true as const })),
+    ...projectFiles(project.name).map((file) =>
       SEEDS.has(file.path) ? { ...file, seed: true as const } : file,
     ),
+  ],
   setup: () => [],
 };

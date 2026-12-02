@@ -6,7 +6,6 @@ import { GATES_FILE, gatesConfigText } from "../engine/config.ts";
 import { profileFiles } from "../engine/profiles.ts";
 import type { GateName, Language } from "../engine/registry.ts";
 import { GUARD_NAME, harnessFiles } from "./harness.ts";
-import { KIT_DATA } from "./kit-data.ts";
 import { type Project, STACKS } from "./stacks.ts";
 import type { RepoFacts } from "./types.ts";
 
@@ -55,11 +54,7 @@ export function wantedFiles(repo: RepoFacts, choices: Choices): WantedFile[] {
     profile: choices.profile,
     ...(choices.contract ? {} : { off: ["contract"] }),
   });
-  const typescript = choices.languages.includes("ts");
   const files: WantedFile[] = [
-    ...(typescript
-      ? Object.entries(KIT_DATA).map(([path, content]) => ({ path, content, seed: true as const }))
-      : []),
     ...(choices.created === null
       ? []
       : (STACKS[choices.created.language]?.files(choices.created.project) ?? [])),

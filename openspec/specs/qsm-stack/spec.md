@@ -814,6 +814,18 @@ exists with other content: `keep`, `replace`, or `merge` where the file has a de
 - **THEN** `init questions` SHALL hold a question `file:package.json` with the options `keep`,
   `replace` and `merge`
 
+### Requirement: An existing repository gets no kit
+
+In an existing repository `init` SHALL write only what its answers chose: the configs of the
+languages picked for checking, the gate selection, and, when chosen, the git hooks and the harness
+wiring. A language picked for checking SHALL never bring a kit or a project file.
+
+#### Scenario: Checking TypeScript in a Go repository writes no kit
+
+- **WHEN** `init apply` runs with `use` `existing` and the languages `go` and `ts` in a repository
+  that holds a `go.mod` and `.ts` files
+- **THEN** no file under `lib/` and no `src/cli.ts`, `package.json` or `qsm.json` SHALL be created
+
 ### Requirement: Init writes a file only where no other kind of entry stands
 
 Where `init` would write a file and a directory, a symlink or any entry that is no regular file
