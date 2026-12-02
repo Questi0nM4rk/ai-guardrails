@@ -91,6 +91,23 @@ test("install refuses a .githooks entry it would make git run", () => {
   expect(run(dir, "git", "config", "--get", "core.hooksPath").status).toBe(1);
 });
 
+test("install leaves a .githooks README and directory alone: git never runs them", () => {
+  const dir = repo();
+  writeIn(dir, ".githooks/README", "notes\n");
+  writeIn(dir, ".githooks/lib/shared.sh", "echo shared\n");
+
+  const installed = run(dir, STACK, "install");
+
+  expect(installed.status).toBe(0);
+  expect(readdirSync(join(dir, ".githooks")).toSorted()).toEqual([
+    "README",
+    "lib",
+    "pre-commit",
+    "pre-push",
+  ]);
+  expect(run(dir, "git", "config", "--get", "core.hooksPath").stdout).toBe(".githooks\n");
+});
+
 test("install preflights both paths before writing any hook", () => {
   const dir = repo();
   const other = sandboxDir("qsm-hooks-");

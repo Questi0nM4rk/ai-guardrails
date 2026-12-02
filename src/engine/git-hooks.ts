@@ -58,15 +58,48 @@ function foreignHooks(root: string): string[] {
     .map((entry) => `${common}/hooks/${entry.name}`);
 }
 
-/** The entries of `.githooks/` other than the hooks install writes: setting core.hooksPath would
- * make git run one it finds there, such as a post-commit the project keeps for itself. */
+/** Every hook name githooks(5) lists: git runs a file of one of these names. */
+const GIT_HOOKS = new Set([
+  "applypatch-msg",
+  "pre-applypatch",
+  "post-applypatch",
+  "pre-commit",
+  "pre-merge-commit",
+  "prepare-commit-msg",
+  "commit-msg",
+  "post-commit",
+  "pre-rebase",
+  "post-checkout",
+  "post-merge",
+  "pre-push",
+  "pre-receive",
+  "update",
+  "proc-receive",
+  "post-receive",
+  "post-update",
+  "reference-transaction",
+  "push-to-checkout",
+  "pre-auto-gc",
+  "post-rewrite",
+  "sendemail-validate",
+  "fsmonitor-watchman",
+  "p4-changelist",
+  "p4-prepare-changelist",
+  "p4-post-changelist",
+  "p4-pre-submit",
+  "post-index-change",
+]);
+
+/** The entries of `.githooks/` named after a git hook other than the hooks install writes:
+ * setting core.hooksPath would make git run one, such as a post-commit the project keeps for
+ * itself. A README or a directory is never run, so it is no conflict. */
 function foreignEntries(root: string): string[] {
   const dir = join(root, HOOKS_DIR);
   if (lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) {
     return [];
   }
   return readdirSync(dir)
-    .filter((name) => !HOOK_POINTS.some((point) => point === name))
+    .filter((name) => GIT_HOOKS.has(name) && !HOOK_POINTS.some((point) => point === name))
     .map((name) => `${HOOKS_DIR}/${name}`);
 }
 

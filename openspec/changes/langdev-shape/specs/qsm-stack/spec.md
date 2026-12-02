@@ -147,14 +147,20 @@ wrote, and unset `core.hooksPath`.
 ### Requirement: Install activates no hook it did not write
 
 Setting `core.hooksPath` makes git run every hook in `.githooks/`, so `install` SHALL refuse,
-naming each and writing nothing, while `.githooks/` holds an entry other than the two files it
-writes; one of those two with the bytes `install` writes is no conflict.
+naming each and writing nothing, while `.githooks/` holds an entry named after a git hook (the
+names of githooks(5)) other than the two files it writes; one of those two with the bytes
+`install` writes is no conflict, and neither is a README or a directory, which git never runs.
 
 #### Scenario: A hook of the project's own in .githooks is named and kept
 
 - **WHEN** `.githooks/post-commit` holds a hook of the project's own and `install` runs
 - **THEN** it SHALL fail naming `.githooks/post-commit`, `.githooks/` SHALL hold only that file
   with its bytes, and `core.hooksPath` SHALL stay unset
+
+#### Scenario: A README and a directory in .githooks are no conflict
+
+- **WHEN** `.githooks/` holds a `README` and a directory `lib`, and `install` runs
+- **THEN** it SHALL exit 0 and both entries SHALL stay
 
 ### Requirement: List shows the checker registry
 
