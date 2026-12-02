@@ -1,6 +1,7 @@
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Call, type Handler, optionalString } from "../../lib/cli-base.ts";
+import { say } from "../../lib/fs.ts";
 import { QsmError } from "../../lib/qsm-error.ts";
 import { type TuiQuestion } from "../../lib/tui.ts";
 import { required } from "../call.ts";
@@ -31,6 +32,16 @@ import type { Choices } from "./types.ts";
 
 /** Where create builds the project inside the target before anything reaches the target. */
 const STAGE = ".qsm-stack-create";
+
+/** A create killed mid-run leaves the stage, and then the directory is not empty. When the stage
+ * is all there is besides `.git`, it is that earlier run's, and it goes. */
+function removeStaleStage(dir: string): void {
+  const entries = readdirSync(dir).filter((entry) => entry !== ".git");
+  if (entries.length === 1 && entries[0] === STAGE) {
+    rmSync(join(dir, STAGE), { recursive: true, force: true });
+    say(`qsm-stack: removed ${join(dir, STAGE)}, left by a create that ended before its cleanup`);
+  }
+}
 
 function requireEmpty(dir: string): void {
   const entries = readdirSync(dir).filter((entry) => entry !== ".git");
@@ -159,6 +170,7 @@ const create: Handler = async (call) => {
     throw new QsmError("usage", "--go-version applies to Go projects");
   }
   const dir = targetOf(call);
+  removeStaleStage(dir);
   requireEmpty(dir);
   const prompt = await promptOf(call);
   const checks = await checkChoices(call, prompt, [language], false);

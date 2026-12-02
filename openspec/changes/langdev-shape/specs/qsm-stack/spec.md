@@ -201,6 +201,17 @@ the directory is left as it was.
 - **WHEN** `create ts` succeeds in an empty directory
 - **THEN** the directory SHALL hold the project and `.git`, and no `.qsm-stack-create`
 
+### Requirement: Create removes the stage an earlier create left
+
+When `.qsm-stack-create/` is the only entry of the directory besides `.git`, a create that ended
+before its cleanup left it, and `create` SHALL remove it and print a line that names the removal.
+
+#### Scenario: A create that was killed is cleaned up by the next
+
+- **WHEN** a `create go` is killed after it made `.qsm-stack-create/`, and `create go` runs again
+  in that directory
+- **THEN** it SHALL print a line naming `.qsm-stack-create`, exit 0, and make the project
+
 ### Requirement: Setup names a qsm-stack it cannot find on PATH
 
 The hooks and the checks call `qsm-stack` by that name, so when none is on `PATH` what `init`,

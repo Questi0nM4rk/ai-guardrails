@@ -268,3 +268,39 @@ test.each(["", "imports"])(
   },
   120_000,
 );
+
+test("a create killed mid-run is cleaned up by the next one, which names the removal", () => {
+  const dir = sandboxDir("qsm-create-go-");
+  const tools = sandboxDir("qsm-create-go-tools-");
+  // the first setup command ends the create that started it, the way a kill would
+  writeIn(tools, "go", "#!/bin/sh\nkill -9 $PPID\n");
+  chmodSync(join(tools, "go"), 0o755);
+
+  const killed = sh(
+    dir,
+    [
+      process.execPath,
+      CLI,
+      "create",
+      "go",
+      ...GO_ARGS,
+      "--module",
+      "example.com/demo",
+      "--kinds",
+      "library",
+      "--no-input",
+    ],
+    { env: { PATH: `${tools}:${PATH}` } },
+  );
+
+  expect(killed.exit).toBeNull();
+  expect(readdirSync(dir)).toEqual([".qsm-stack-create"]);
+
+  const again = create(dir, "example.com/demo", "library", "--no-input");
+
+  expect(again.exit).toBe(0);
+  expect(again.stderr).toContain("qsm-stack: removed ");
+  expect(again.stderr).toContain(".qsm-stack-create, left by a create that ended before");
+  expect(readdirSync(dir)).not.toContain(".qsm-stack-create");
+  expect(existsSync(join(dir, "go.mod"))).toBe(true);
+}, 120_000);
